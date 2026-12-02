@@ -110,7 +110,7 @@ def _short(name: str) -> str:
 
 
 def route_name(props: dict) -> str:
-    chokes = props.get("chokepoints") or []
+    chokes = [*(props.get("chokepoints") or []), *(props.get("other_passages") or [])]
     return "Open sea" if not chokes else "via " + " → ".join(_short(c) for c in chokes)  # in passing order
 
 

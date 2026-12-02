@@ -51,15 +51,21 @@ PASSAGES = {name: passage for name, (passage, _) in net.CHOKEPOINTS.items()}
 
 def _portwatch_query(layer, params):
     CACHE_DIR.mkdir(exist_ok=True)
-    key = CACHE_DIR / (f"{layer}_" + "_".join(f"{k}-{v}" for k, v in sorted(params.items()))
-                       .replace(" ", "").replace("'", "").replace("/", "")[:180] + ".json")
+    # Hash the query: its text contains characters Windows forbids in filenames
+    # (the "<=" / ">=" of the date filter), and truncating it could collide.
+    digest = hashlib.md5(json.dumps(params, sort_keys=True).encode()).hexdigest()
+    key = CACHE_DIR / f"{layer}_{digest}.json"
     if key.exists() and dt.datetime.now().timestamp() - key.stat().st_mtime < 6 * 3600:
         return json.loads(key.read_text())
     r = SESSION.get(f"{PORTWATCH}/{layer}/FeatureServer/0/query",
                     params={"f": "json", "returnGeometry": "false", "outFields": "*", **params},
                     timeout=30)
     r.raise_for_status()
-    rows = [f["attributes"] for f in r.json().get("features", [])]
+    data = r.json()
+    if "error" in data:  # ArcGIS reports errors with HTTP 200, e.g. 499 "Token Required"; don't cache them
+        err = data["error"]
+        raise RuntimeError(f"PortWatch unavailable (ArcGIS error {err.get('code')}: {err.get('message')})")
+    rows = [f["attributes"] for f in data.get("features", [])]
     key.write_text(json.dumps(rows))
     return rows
 
@@ -78,7 +84,8 @@ def _avg(rows, field):
 def get_chokepoint_traffic(chokepoint, days=30):
     """Recent daily transits through a chokepoint (IMF PortWatch, AIS-based),
     compared with the same window one year earlier and in 2023 (pre Red Sea crisis)."""
-    name = chokepoint if chokepoint in PORTWATCH_CHOKEPOINTS else net.resolve(chokepoint)
+    exact = {k.lower(): k for k in PORTWATCH_CHOKEPOINTS}
+    name = exact.get(str(chokepoint).strip().lower()) or net.resolve(chokepoint)
     if name not in PORTWATCH_CHOKEPOINTS:
         return {"error": f"Unknown chokepoint '{chokepoint}'. Known: {list(PORTWATCH_CHOKEPOINTS)}"}
     pid = PORTWATCH_CHOKEPOINTS[name]
@@ -129,6 +136,7 @@ def _route_cost(r, ship, speed_knots, fuel_price, war_risk, war_risk_pct, ets_sh
     return {
         "distance_nm": round(r["distance_nm"]), "sea_days": round(c.sea_days, 1),
         "canal_waiting_days": c.canal_waiting_days, "chokepoints": r["chokepoints"],
+        "other_passages": r.get("landmarks", []),  # e.g. Cape Horn: named, not blockable
         "war_risk_areas_transited": c.war_risk_chokepoints,
         "cost_usd": c.cost_usd(),
         "cost_per_unit": {"usd": round(c.per_unit, 1), "unit": c.per_unit_label},
@@ -137,12 +145,34 @@ def _route_cost(r, ship, speed_knots, fuel_price, war_risk, war_risk_pct, ets_sh
     }
 
 
+def _via(r):
+    return " / ".join([*r["chokepoints"], *r.get("landmarks", [])]) or "open sea"
+
+
 def _feature(r, costs, role, label):
     return {"type": "Feature", "geometry": r["geometry"],
             "properties": {"role": role, "label": label, "origin": r["path"][0],
                            "destination": r["path"][-1], "distance_nm": costs["distance_nm"],
                            "sea_days": costs["sea_days"], "total_cost_usd": costs["cost_usd"]["total"],
-                           "chokepoints": r["chokepoints"]}}
+                           "chokepoints": r["chokepoints"], "other_passages": r.get("landmarks", [])}}
+
+
+def _as_list(value):
+    """The model sometimes sends one name as a plain string instead of a list."""
+    return [value] if isinstance(value, str) else list(value or ())
+
+
+def _number(value, name, low, high):
+    """None stays None; numbers (also sent as strings) must lie in [low, high]."""
+    if value is None:
+        return None
+    try:
+        x = float(value)
+    except (TypeError, ValueError):
+        raise ValueError(f"{name} must be a number, got {value!r}") from None
+    if not low <= x <= high:
+        raise ValueError(f"{name} must be between {low} and {high}, got {x:g}")
+    return x
 
 
 def compare_routes(origin, destination, blocked_chokepoints=(), vessel_type=DEFAULT_SHIP,
@@ -151,12 +181,21 @@ def compare_routes(origin, destination, blocked_chokepoints=(), vessel_type=DEFA
     """Baseline route vs. best alternatives when chokepoints are blocked, with
     distance, sea time and voyage cost from core/costs.py (fuel, charter, tolls,
     war-risk cover, EU ETS) and CO2."""
+    try:
+        speed_knots = _number(speed_knots, "speed_knots", 3, 30)
+        fuel_price_usd_per_t = _number(fuel_price_usd_per_t, "fuel_price_usd_per_t", 1, 10_000)
+        war_risk_premium_pct = _number(war_risk_premium_pct, "war_risk_premium_pct", 0, 20)
+    except ValueError as e:
+        return {"error": str(e)}
+    blocked_chokepoints, war_risk_chokepoints = _as_list(blocked_chokepoints), _as_list(war_risk_chokepoints)
     o, d = net.resolve_port(origin), net.resolve_port(destination)
     bad = [x for x, r in ((origin, o), (destination, d)) if r is None]
     if bad:
         return {"error": f"Unknown port(s) {bad}. Closest matches: "
                          f"{ {x: net.suggest_ports(x) for x in bad} }. Use a port name, "
                          "'Name, Country' or a UN/LOCODE."}
+    if o == d:
+        return {"error": f"Origin and destination are the same port ({o})."}
     if vessel_type not in SHIPS:
         return {"error": f"Unknown vessel_type. Options: {list(SHIPS)}"}
     ship = SHIPS[vessel_type]
@@ -175,7 +214,12 @@ def compare_routes(origin, destination, blocked_chokepoints=(), vessel_type=DEFA
         return {"error": "No route between these ports in the network model"}
     baseline = costed(base)
     alt_routes = net.alternatives(o, d, tuple(blocked) + tuple(restricted), k=3)
+    # If the baseline avoids every blocked chokepoint, the best "alternative" is the baseline
+    # itself: don't list it (and draw it) twice.
+    alt_routes = [r for r in alt_routes if not (r["chokepoints"] == base["chokepoints"]
+                                                and abs(r["distance_nm"] - base["distance_nm"]) < 1)]
     alts = [costed(r) for r in alt_routes]
+    base_ok = not set(base["chokepoints"]) & set(blocked)
     for a in alts:
         a["extra_vs_baseline"] = {
             "distance_nm": a["distance_nm"] - baseline["distance_nm"],
@@ -191,10 +235,11 @@ def compare_routes(origin, destination, blocked_chokepoints=(), vessel_type=DEFA
         "assumptions": costs.assumptions_used(ship, speed_knots, fuel_price_usd_per_t,
                                               war_risk_premium_pct),
         "baseline_route": baseline,
-        "alternatives": alts if alts else "No feasible route with these blockages",
+        "alternatives": alts or ("No other route found; the baseline is not affected by the blockages"
+                                 if base_ok else "No feasible route with these blockages"),
         "_geometry": {"type": "FeatureCollection", "features": [
-            _feature(base, baseline, "baseline", "Baseline: " + (" / ".join(base["chokepoints"]) or "open sea")),
-            *(_feature(r, a, "alternative", f"Alt {i}: " + (" / ".join(r["chokepoints"]) or "open sea"))
+            _feature(base, baseline, "baseline", "Baseline: " + _via(base)),
+            *(_feature(r, a, "alternative", f"Alt {i}: " + _via(r))
               for i, (r, a) in enumerate(zip(alt_routes, alts), 1))],
             "scenario": {"blocked": blocked, "war_risk": sorted({*war_risk, *charged_war_risk}),
                          "vessel_cannot_use": restricted}},
@@ -211,7 +256,10 @@ def find_affected_routes(chokepoint, vessel_type=DEFAULT_SHIP, speed_knots=None)
     if c not in net.CHOKEPOINTS:
         return {"error": f"'{chokepoint}' is not in the routing network. Options: {list(net.CHOKEPOINTS)}"}
     ship = SHIPS.get(vessel_type, SHIPS[DEFAULT_SHIP])
-    speed_knots = speed_knots or ship.service_speed_kn
+    try:
+        speed_knots = _number(speed_knots, "speed_knots", 3, 30) or ship.service_speed_kn
+    except ValueError as e:
+        return {"error": str(e)}
     no_go = tuple(costs.too_big_for(ship, PASSAGES))
     rows = []
     ports = list(net.PORTS)
