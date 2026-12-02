@@ -66,7 +66,8 @@ data/cost_assumptions.json  Fuel price, canal tolls, war-risk premiums, EU ETS, 
                        logic; the agent uses core/costs.py, core/ships.py and core/ports.py)
 
 agent/core.py          Agent loop, system prompt, task understanding, report format
-agent/tools.py         Tools: live PortWatch traffic, news, route + cost comparison, affected links
+agent/tools.py         Tools: live PortWatch traffic, news, route + cost comparison, affected links,
+                       port disruptions (PortWatch port calls, disruption events, alternative ports)
 agent/network.py       Agent routing on searoute: port table, PortWatch -> passage map
 chat_cli.py            Terminal chat for quick testing
 ```

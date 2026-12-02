@@ -68,6 +68,14 @@ class Pages(unittest.TestCase):
             {"type": "tool", "step": 1, "name": "compare_routes", "args": {}, "seconds": 0.1, "result": r},
             {"type": "tool", "step": 1, "name": "find_affected_routes", "args": {}, "seconds": 0.1,
              "result": tools.find_affected_routes("Suez Canal")},
+            {"type": "tool", "step": 1, "name": "assess_port_disruption", "args": {}, "seconds": 0.1,
+             "result": {"portwatch_port": "Rotterdam, The Netherlands", "status": "normal",
+                        "_series": {"date": ["2026-11-01", "2026-11-02"], "portcalls": [80, 82],
+                                    "year_ago_portcalls": [84, 85]},
+                        "alternative_ports": [{"port": "Antwerpen, Belgium (BEANR)",
+                                               "distance_from_disrupted_port_km": 72, "vessel_count_per_year": 22760,
+                                               "voyage_from_trade_partner": {"extra_vs_disrupted_port":
+                                                                             {"distance_nm": 4, "cost_usd": 2139}}}]}},
             {"type": "answer", "step": 2, "seconds": 1.0},
         ]
         msgs = [{"role": "user", "content": "Suez closed?", "voice": {"language": "en", "seconds": 4.0}},

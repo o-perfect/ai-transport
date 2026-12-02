@@ -72,6 +72,22 @@ def render_charts(tools):
             df = pd.DataFrame(r.get("_all_affected", r["affected"]))
             st.markdown(f"**Links through {r['chokepoint']}**: {r['links_affected']} of {r['links_total']}")
             st.dataframe(df, hide_index=True)
+        elif e["name"] == "assess_port_disruption" and "_series" in r:
+            s = r["_series"]
+            df = pd.DataFrame({"date": pd.to_datetime(s["date"]), "port calls/day": s["portcalls"]})
+            ya = s.get("year_ago_portcalls") or []
+            if len(ya) == len(df):
+                df["same days, year before"] = ya
+            st.markdown(f"**{r['portwatch_port']}: daily port calls** ({r['status']})")
+            st.line_chart(df.set_index("date"))
+            if r.get("alternative_ports"):
+                st.dataframe(pd.DataFrame([{
+                    "alternative port": a["port"], "km away": a["distance_from_disrupted_port_km"],
+                    "vessels/year": a["vessel_count_per_year"],
+                    **({"extra nm": a["voyage_from_trade_partner"]["extra_vs_disrupted_port"]["distance_nm"],
+                        "extra cost USD": a["voyage_from_trade_partner"]["extra_vs_disrupted_port"]["cost_usd"]}
+                       if a.get("voyage_from_trade_partner") else {}),
+                } for a in r["alternative_ports"]]), hide_index=True)
         elif e["name"] == "get_news" and r.get("_items"):
             st.markdown(f"**News: {r['query']}** (last {r['days']} days)")
             st.dataframe(pd.DataFrame(r["_items"]), hide_index=True)

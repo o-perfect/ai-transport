@@ -200,6 +200,34 @@ class LiveData(unittest.TestCase):
     def test_unknown_chokepoint(self):
         self.assertIn("Known", tools.get_chokepoint_traffic("Narnia Strait")["error"])
 
+    def test_port_disruption_with_trade_partner(self):
+        r = self._call("assess_port_disruption", {"port": "Rotterdam", "trade_partner": "Shanghai"})
+        self.assertEqual(r["portwatch_port"], "Rotterdam, The Netherlands")
+        self.assertIn(r["status"], ("normal", "reduced activity", "severely disrupted"))
+        self.assertTrue(r["alternative_ports"])
+        for a in r["alternative_ports"]:
+            self.assertLessEqual(a["distance_from_disrupted_port_km"], 500)
+            self.assertIn("extra_vs_disrupted_port", a["voyage_from_trade_partner"])
+        self.assertEqual(r["voyage"]["to_disrupted_port"]["distance_nm"],
+                         tools.compare_routes("Shanghai", "Rotterdam")["baseline_route"]["distance_nm"])
+
+    def test_port_matching_and_events(self):
+        ports = tools._portwatch_ports()
+        if not ports:
+            self.skipTest("PortWatch ports database unreachable")
+        for ours, theirs in [("Rotterdam", "Rotterdam, The Netherlands"), ("Los Angeles", "Los Angeles-Long Beach, United States"),
+                             ("Ende, Indonesia (IDENE)", "Ende, Indonesia"), ("Antwerpen, Belgium (BEANR)", "Antwerp, Belgium")]:
+            with self.subTest(port=ours):
+                self.assertEqual(tools._match_portwatch_port(ours, ports)["fullname"], theirs)
+        r = self._call("assess_port_disruption", {"port": "Ende, Indonesia (IDENE)"})
+        self.assertTrue(any("Earthquake" in e["event"] for e in r["disruption_events_last_12_months"]))
+
+    def test_port_disruption_errors(self):
+        self.assertIn("Unknown port", tools.assess_port_disruption("Atlantis")["error"])
+        self.assertIn("days must be", tools.assess_port_disruption("Rotterdam", days="abc")["error"])
+        r = self._call("assess_port_disruption", {"port": "Rotterdam", "trade_partner": "Atlantis"})
+        self.assertIn("Unknown port", r["error"])
+
     def test_news(self):
         r = self._call("get_news", {"query": "Suez Canal shipping", "days": 99})
         self.assertEqual(r["days"], 30)

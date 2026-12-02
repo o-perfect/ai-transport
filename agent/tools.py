@@ -7,6 +7,7 @@ charts but stripped before the result is sent back to the LLM.
 import datetime as dt
 import hashlib
 import json
+import math
 import pathlib
 import xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor
@@ -324,6 +325,186 @@ def get_news(query, days=7):
             "_items": maritime + general}
 
 
+# --- port disruptions (IMF PortWatch ports, daily port calls, disruption events) ----
+
+def _portwatch_ports():
+    """All PortWatch ports (about 2,000; the service returns 1,000 rows per page)."""
+    rows, offset = [], 0
+    while True:
+        page = _portwatch_query("PortWatch_ports_database", {
+            "where": "1=1", "orderByFields": "ObjectId", "resultOffset": offset, "resultRecordCount": 1000})
+        rows += page
+        if len(page) < 1000:
+            return rows
+        offset += 1000
+
+
+def _km(lat1, lon1, lat2, lon2):
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    a = math.sin((p2 - p1) / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(math.radians(lon2 - lon1) / 2) ** 2
+    return 6371 * 2 * math.asin(math.sqrt(a))
+
+
+def _match_portwatch_port(label, ports):
+    """PortWatch port for one of our port labels: by UN/LOCODE, else by name nearby
+    ("Los Angeles" -> "Los Angeles-Long Beach"), else the nearest port within 75 km."""
+    if label.endswith(")") and "(" in label:
+        code = label[label.rindex("(") + 1:-1].replace(" ", "").upper()
+        hit = [p for p in ports if (p.get("LOCODE") or "").replace(" ", "").upper() == code]
+        if hit:
+            return max(hit, key=lambda p: p.get("vessel_count_total") or 0)
+    lon, lat = net.port_coords(label)
+    located = [(p, _km(lat, lon, p["lat"], p["lon"])) for p in ports if p.get("lat") is not None]
+    name = label.split(" (")[0].split(",")[0].strip().lower()
+    named = [p for p, km in located if km <= 150 and (p["portname"].lower().startswith(name)
+                                                      or name.startswith(p["portname"].lower()))]
+    if named:
+        return max(named, key=lambda p: p.get("vessel_count_total") or 0)
+    near = [(km, p) for p, km in located if km <= 75]
+    return min(near, key=lambda x: x[0])[1] if near else None
+
+
+def _routable_label(pw_port):
+    """Our routing label for a PortWatch port, or None if the sea-route network doesn't know it."""
+    code = (pw_port.get("LOCODE") or "").replace(" ", "")
+    label = net.resolve_port(code) if code else None
+    return label or net.resolve_port(pw_port.get("fullname") or pw_port["portname"])
+
+
+def _daily_port_calls(portid, start, end):
+    return _portwatch_query("Daily_Ports_Data", {
+        "where": f"portid='{portid}' AND date >= DATE '{start}' AND date <= DATE '{end}'",
+        "orderByFields": "date ASC", "resultRecordCount": 2000,
+    })
+
+
+def _port_events(portid, since):
+    rows = _portwatch_query("portwatch_disruptions_database", {
+        "where": f"affectedports LIKE '%{portid}%'", "orderByFields": "fromdate DESC", "resultRecordCount": 200,
+        "outFields": "eventname,eventtype,alertlevel,severitytext,country,fromdate,todate,affectedports,n_affectedports",
+    })
+    events = []
+    for e in rows:
+        if portid not in [p.strip() for p in (e.get("affectedports") or "").split(";")]:
+            continue  # LIKE also matches port12 inside port123
+        start, end = (dt.date.fromtimestamp((e.get(k) or 0) / 1000) for k in ("fromdate", "todate"))
+        if end >= since:
+            events.append({"event": e.get("eventname"), "type": e.get("eventtype"), "alert": e.get("alertlevel"),
+                           "severity": e.get("severitytext"), "from": f"{start}", "to": f"{end}",
+                           "ports_affected": e.get("n_affectedports")})
+    return events
+
+
+def assess_port_disruption(port, trade_partner=None, vessel_type=DEFAULT_SHIP, days=30, radius_km=500):
+    """A port's live state (daily port calls vs. a year ago and vs. the weeks before),
+    recorded disruption events affecting it, and nearby alternative ports; with a
+    trade partner, the sea route and voyage cost to each alternative."""
+    try:
+        days = int(_number(days, "days", 7, 180))
+        radius_km = _number(radius_km, "radius_km", 50, 2000)
+    except ValueError as e:
+        return {"error": str(e)}
+    label = net.resolve_port(port)
+    if label is None:
+        return {"error": f"Unknown port '{port}'. Closest matches: {net.suggest_ports(port)}"}
+    ports = _portwatch_ports()
+    pw = _match_portwatch_port(label, ports)
+    if pw is None:
+        return {"error": f"'{label}' is not covered by IMF PortWatch"}
+
+    # 1) live state from daily port calls
+    latest = _portwatch_query("Daily_Ports_Data", {"where": f"portid='{pw['portid']}'",
+                                                   "orderByFields": "date DESC", "resultRecordCount": 1})
+    if not latest:
+        return {"error": f"No daily port-call data for {pw['fullname']}"}
+    end = dt.date.fromisoformat(latest[0]["date"])
+    span = max(days, 7 + 28)  # the comparison below needs the 4 weeks before the last week
+    start = end - dt.timedelta(days=span - 1)
+    year_ago = (start - dt.timedelta(days=364), end - dt.timedelta(days=364))  # same weekdays
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        f_now = pool.submit(_daily_port_calls, pw["portid"], start, end)
+        f_ago = pool.submit(_daily_port_calls, pw["portid"], *year_ago)
+        f_ev = pool.submit(_port_events, pw["portid"], end - dt.timedelta(days=365))
+        now, ago, events = f_now.result(), f_ago.result(), f_ev.result()
+    recent, ago_recent = now[-days:], ago[-days:]
+    last7, before = now[-7:], now[-35:-7]
+
+    def pct(a, b):
+        return None if a is None or not b else round(100 * (a - b) / b, 1)
+
+    fields = ["portcalls", "portcalls_container", "portcalls_tanker", "portcalls_dry_bulk", "import", "export"]
+    calls = {f: {"recent_avg": _avg(recent, f), "year_ago_avg": _avg(ago_recent, f),
+                 "change_vs_year_ago_pct": pct(_avg(recent, f), _avg(ago_recent, f))} for f in fields}
+    drop_7d = pct(_avg(last7, "portcalls"), _avg(before, "portcalls"))
+    worst = min(x for x in (drop_7d, calls["portcalls"]["change_vs_year_ago_pct"], 0) if x is not None)
+    status = "severely disrupted" if worst <= -50 else "reduced activity" if worst <= -25 else "normal"
+    active = [e for e in events if e["to"] >= f"{end - dt.timedelta(days=14)}"]
+
+    # 2) nearby alternative ports the routing network knows
+    size = pw.get("vessel_count_total") or 0
+    candidates = sorted(
+        (p for p in ports if p["portid"] != pw["portid"] and p.get("lat") is not None
+         and (p.get("vessel_count_total") or 0) >= max(50, 0.05 * size)
+         and _km(pw["lat"], pw["lon"], p["lat"], p["lon"]) <= radius_km),
+        key=lambda p: -(p.get("vessel_count_total") or 0))
+    alternatives = []
+    for p in candidates:
+        alt_label = _routable_label(p)
+        if alt_label is None or alt_label == label:
+            continue
+        alternatives.append({"port": alt_label, "country": p.get("country"),
+                             "distance_from_disrupted_port_km": round(_km(pw["lat"], pw["lon"], p["lat"], p["lon"])),
+                             "vessel_count_per_year": p.get("vessel_count_total"),
+                             "share_of_country_sea_imports_pct": p.get("share_country_maritime_import")})
+        if len(alternatives) == 3:
+            break
+
+    # 3) with a trade partner: sea route and voyage cost to the disrupted port and to each alternative
+    if trade_partner:
+        legs = {}
+        for name in [label, *(a["port"] for a in alternatives)]:
+            r = compare_routes(trade_partner, name, vessel_type=vessel_type)
+            if "error" in r and name == label:
+                return {"error": r["error"]}  # e.g. unknown trade partner or vessel type
+            legs[name] = None if "error" in r else r["baseline_route"]
+        base = legs[label]
+        for a in alternatives:
+            leg = legs.get(a["port"])
+            if leg:
+                a["voyage_from_trade_partner"] = {
+                    "distance_nm": leg["distance_nm"], "sea_days": leg["sea_days"],
+                    "total_cost_usd": leg["cost_usd"]["total"],
+                    "extra_vs_disrupted_port": {"distance_nm": leg["distance_nm"] - base["distance_nm"],
+                                                "sea_days": round(leg["sea_days"] - base["sea_days"], 1),
+                                                "cost_usd": leg["cost_usd"]["total"] - base["cost_usd"]["total"]}}
+        voyage = {"trade_partner": net.resolve_port(trade_partner), "vessel": f"{vessel_type}: {SHIPS[vessel_type].name}",
+                  "to_disrupted_port": {"distance_nm": base["distance_nm"], "sea_days": base["sea_days"],
+                                        "total_cost_usd": base["cost_usd"]["total"]}}
+    else:
+        voyage = None
+
+    return {
+        "port": label, "portwatch_port": pw["fullname"], "country": pw.get("country"),
+        "vessel_count_per_year": size, "share_of_country_sea_imports_pct": pw.get("share_country_maritime_import"),
+        "window": f"{end - dt.timedelta(days=days - 1)} to {end} ({days} days)",
+        "daily_port_calls": calls,
+        "last_7_days_vs_previous_4_weeks_pct": drop_7d,
+        "status": status,
+        "status_rule": "severely disrupted if port calls are down 50 % or more (last 7 days vs. the 4 weeks "
+                       "before, or vs. a year ago), reduced activity at 25 %; a data signal, not an official status",
+        "disruption_events_last_12_months": events[:6],
+        "active_events": active,
+        "alternative_ports": alternatives,
+        "voyage": voyage,
+        "note": "Sea legs only: onward transport from an alternative port to the original hinterland, port "
+                "fees and congestion at the alternative port are not included. Events are natural hazards "
+                "(GDACS via PortWatch); strikes and political closures only appear in the news.",
+        "source": "IMF PortWatch (Daily_Ports_Data, ports and disruptions databases)",
+        "_series": {"date": [r["date"] for r in now], "portcalls": [r["portcalls"] for r in now],
+                    "year_ago_portcalls": [r["portcalls"] for r in ago]},
+    }
+
+
 # --- OpenAI-style tool schemas ----------------------------------------------
 
 _port_param = {"type": "string",
@@ -390,9 +571,28 @@ SCHEMAS = [
         }, "required": ["query"]}}},
 ]
 
+SCHEMAS.append({"type": "function", "function": {
+    "name": "assess_port_disruption",
+    "description": "Port disruption analysis from IMF PortWatch: a port's daily port calls (total, container, "
+                   "tanker, dry bulk, import/export) vs. a year ago and vs. the previous 4 weeks, a data-based "
+                   "status (normal / reduced / severely disrupted), recorded disruption events affecting the port "
+                   "(storms, floods, earthquakes) and up to 3 nearby alternative ports. With trade_partner, also "
+                   "the sea route and voyage cost from the partner to the port and to each alternative. Use for "
+                   "port closures, strikes, congestion or storms at a port.",
+    "parameters": {"type": "object", "properties": {
+        "port": _port_param,
+        "trade_partner": {**_port_param, "description": "Optional: the other end of the voyage (origin or "
+                                                        "destination), to cost rerouting to an alternative port."},
+        "vessel_type": _vessel_param,
+        "days": {"type": "integer", "description": "Window length in days (7-180)", "default": 30},
+        "radius_km": {"type": "number", "description": "Search radius for alternative ports (50-2000 km)",
+                      "default": 500},
+    }, "required": ["port"]}}})
+
 FUNCTIONS = {
     "get_chokepoint_traffic": get_chokepoint_traffic,
     "compare_routes": compare_routes,
     "find_affected_routes": find_affected_routes,
     "get_news": get_news,
+    "assess_port_disruption": assess_port_disruption,
 }
