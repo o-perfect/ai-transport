@@ -31,6 +31,22 @@ echo "SJTU_API_KEY=sk-..." > .env             # never commit this
 .venv/bin/python chat_cli.py --no-tools -m qwen     # baseline: plain LLM, no tools
 ```
 
+## Tests and evaluation
+
+```bash
+.venv/bin/python -m unittest discover -s tests -t .  # unit + UI tests, no LLM (~2.5 min)
+.venv/bin/python -m eval.baseline_eval               # agent vs. plain LLM, uses the API (~25 min)
+```
+
+- `tests/test_tools.py`: name resolution, cost model, `compare_routes` (typical, edge and bad
+  inputs), `find_affected_routes` for every chokepoint, PortWatch and news (skipped offline).
+- `tests/test_ui.py`: both Streamlit pages rendered headless with real tool results in every shape
+  (several routes, one route, no feasible route), Clear map, chat history, error states, voice audio.
+- `eval/baseline_eval.py`: 10 scenarios answered by the agent and by the same LLM without tools.
+  Reference facts come from the tools (routing, cost model, PortWatch); scored on facts stated
+  correctly, figures no tool output backs, cited sources, time and LLM calls. Results land in
+  `eval/results/` as JSON and a Markdown table.
+
 ## Project layout
 
 ```

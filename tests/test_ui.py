@@ -1,0 +1,136 @@
+"""Streamlit pages rendered headless (AppTest) with real tool results in many shapes,
+plus the voice input's audio handling. No browser, no LLM.
+
+Run:  python -m unittest discover -s tests -t .
+"""
+import io
+import pathlib
+import unittest
+import warnings
+import wave
+
+import numpy as np
+from streamlit.testing.v1 import AppTest
+
+from agent import tools
+from ui import components as ui
+from ui import speech
+
+REPO = pathlib.Path(__file__).resolve().parent.parent
+warnings.filterwarnings("ignore")
+
+
+def run(page, state=None):
+    at = AppTest.from_file(str(REPO / page), default_timeout=90)
+    for k, v in (state or {}).items():
+        at.session_state[k] = v
+    return at.run()
+
+
+class Pages(unittest.TestCase):
+    def assertNoException(self, at):
+        self.assertEqual([e.value for e in at.exception], [])
+
+    def test_empty_pages(self):
+        for page in ("app.py", "app_chat.py"):
+            with self.subTest(page=page):
+                at = run(page)
+                self.assertNoException(at)
+                self.assertGreaterEqual(len(at.button), 4)  # example prompts
+
+    def test_route_shapes(self):
+        cases = {
+            "suez blocked": dict(origin="Shanghai", destination="Rotterdam", blocked_chokepoints=["Suez Canal"]),
+            "nothing blocked": dict(origin="Shanghai", destination="Rotterdam"),
+            "no feasible route": dict(origin="Ras Tanura", destination="Rotterdam",
+                                      blocked_chokepoints=["Strait of Hormuz"], vessel_type="vlcc"),
+            "single route": dict(origin="Rotterdam", destination="Hamburg"),
+            "cape horn": dict(origin="Shanghai", destination="Rotterdam",
+                              blocked_chokepoints=["Suez Canal", "Cape of Good Hope"]),
+        }
+        for label, args in cases.items():
+            with self.subTest(case=label):
+                self.assertNoException(run("app.py", {"agent_routes": tools.compare_routes(**args)["_geometry"]}))
+
+    def test_clear_map(self):
+        geo = tools.compare_routes("Shanghai", "Rotterdam", blocked_chokepoints=["Suez Canal"])["_geometry"]
+        at = run("app.py", {"agent_routes": geo})
+        [b for b in at.button if b.label == "Clear map"][0].click().run()
+        self.assertNotIn("agent_routes", at.session_state)
+        self.assertNoException(at)
+
+    def test_history_with_every_tool_type(self):
+        r = tools.compare_routes("Shanghai", "Rotterdam", blocked_chokepoints=["Suez Canal"])
+        trace = [
+            {"type": "thought", "step": 0, "text": "Checking."},
+            {"type": "tool", "step": 0, "name": "get_chokepoint_traffic", "args": {}, "seconds": 0.1,
+             "result": {"error": "PortWatch unavailable"}},
+            {"type": "tool", "step": 1, "name": "compare_routes", "args": {}, "seconds": 0.1, "result": r},
+            {"type": "tool", "step": 1, "name": "find_affected_routes", "args": {}, "seconds": 0.1,
+             "result": tools.find_affected_routes("Suez Canal")},
+            {"type": "answer", "step": 2, "seconds": 1.0},
+        ]
+        msgs = [{"role": "user", "content": "Suez closed?", "voice": {"language": "en", "seconds": 4.0}},
+                {"role": "assistant", "content": "| a | b |\n|---|---|\n| 1 | 2 |", "trace": trace,
+                 "usage": {"prompt_tokens": 1000, "completion_tokens": 200, "llm_calls": 3},
+                 "model": "qwen", "tools": True}]
+        for page in ("app.py", "app_chat.py"):
+            with self.subTest(page=page):
+                at = run(page, {"messages": msgs, "agent_routes": r["_geometry"]})
+                self.assertNoException(at)
+                captions = " ".join(c.value for c in at.caption)
+                self.assertIn("transcribed locally", captions)
+                self.assertIn("3 LLM calls, 1,200 tokens", captions)
+
+    def test_error_and_stale_states(self):
+        at = run("app.py", {"agent_error": "APITimeoutError: Request timed out."})
+        self.assertTrue(any("timed out" in e.value for e in at.error))
+        at = run("app.py", {"agent_busy": True})  # a reload mid-turn must unfreeze the page
+        self.assertFalse(at.session_state["agent_busy"])
+
+
+class Components(unittest.TestCase):
+    def test_recommended_avoids_closures(self):
+        geo = tools.compare_routes("Shanghai", "Rotterdam", blocked_chokepoints=["Suez Canal"])["_geometry"]
+        i = ui.recommended_index(geo["features"], geo["scenario"])
+        self.assertNotEqual(geo["features"][i]["properties"]["role"], "baseline")
+        geo = tools.compare_routes("Ras Tanura", "Rotterdam", blocked_chokepoints=["Strait of Hormuz"],
+                                   vessel_type="vlcc")["_geometry"]
+        self.assertIsNone(ui.recommended_index(geo["features"], geo["scenario"]))
+
+    def test_route_names_use_arrows_not_dots(self):
+        props = {"chokepoints": ["Malacca Strait", "Suez Canal"], "other_passages": []}
+        self.assertEqual(ui.route_name(props), "via Malacca → Suez Canal")
+        self.assertEqual(ui.route_name({"chokepoints": [], "other_passages": ["Cape Horn"]}), "via Cape Horn")
+        self.assertNotIn("·", ui.route_name(props))
+
+
+def wav(samples, rate=16000, channels=1, width=2):
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as w:
+        w.setnchannels(channels)
+        w.setsampwidth(width)
+        w.setframerate(rate)
+        data = (np.clip(samples, -1, 1) * 32767).astype("<i2") if width == 2 else \
+            (np.clip(samples, -1, 1) * 127 + 128).astype("u1")
+        w.writeframes(data.tobytes())
+    return buf.getvalue()
+
+
+class SpeechAudio(unittest.TestCase):
+    def test_wav_decoding(self):
+        a = speech._samples(wav(np.zeros(48000 * 2 * 2), rate=48000, channels=2))
+        self.assertEqual(len(a), 16000 * 2)  # resampled to 16 kHz mono
+        with self.assertRaises(ValueError):
+            speech._samples(wav(np.zeros(16000), width=1))
+
+    @unittest.skipUnless(speech.AVAILABLE, "faster-whisper not installed")
+    def test_silence_and_noise_give_no_text(self):
+        noise = (np.random.default_rng(0).standard_normal(16000 * 3) * 0.05).astype(np.float32)
+        for name, samples in (("silence", np.zeros(16000 * 3, dtype=np.float32)), ("noise", noise)):
+            with self.subTest(audio=name):
+                self.assertEqual(speech.transcribe(wav(samples))["text"], "")
+
+
+if __name__ == "__main__":
+    unittest.main()
