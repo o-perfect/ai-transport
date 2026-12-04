@@ -20,6 +20,14 @@ CHAT_MESSAGES_HEIGHT = MAP_HEIGHT - 152  # chat card (title + messages + input) 
 st.set_page_config(page_title="Corridor Risk Agent", page_icon="🛰️", layout="wide")
 ui.inject_css()
 ui.header(busy=st.session_state.get(AGENT_BUSY, False))
+if not st.session_state.get("intro_hidden"):
+    with st.container(key="intro"):  # "How it works" card until the user closes it
+        with st.container(horizontal=True, vertical_alignment="top"):
+            ui.intro_lead()
+            if st.button("Got it", icon=":material/close:", key="intro_close", width="content"):
+                st.session_state["intro_hidden"] = True
+                st.rerun()
+        ui.intro_steps()
 
 left, right = st.columns([3, 2], gap="medium")
 with right:

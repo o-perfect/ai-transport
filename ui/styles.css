@@ -134,6 +134,44 @@ footer {
 }
 @keyframes cra-blink { 50% { opacity: 0.35; } }
 
+/* ---------------------------------------------------------------- how-it-works intro */
+.st-key-intro {
+  gap: 10px;
+  padding: 14px 16px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: linear-gradient(135deg, rgba(34, 211, 238, 0.06), transparent 55%), var(--surface);
+}
+.st-key-intro .stButton button { min-height: 0; padding: 3px 12px; font-size: 0.78rem; white-space: nowrap; }
+.cra-intro-lead p { margin: 4px 0 0; font-size: 0.9rem; color: var(--text); line-height: 1.5; max-width: 980px; }
+.cra-steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.cra-step {
+  display: flex;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-2);
+}
+.cra-step .num {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font: 600 0.75rem var(--mono);
+  color: var(--accent);
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-line);
+}
+.cra-step b { font-size: 0.84rem; color: var(--text); }
+.cra-step p { margin: 3px 0 0; font-size: 0.77rem; line-height: 1.45; color: var(--muted); }
+@media (max-width: 1100px) { .cra-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 640px) {
+  .cra-steps { grid-template-columns: 1fr; }
+}
+
 /* ---------------------------------------------------------------- section titles */
 .cra-section {
   display: flex;
@@ -332,6 +370,12 @@ button[data-testid^="stBaseButton"], [data-testid="stPopoverButton"] {
   padding: 0 10px;
 }
 .st-key-chat_head [data-testid="stPopoverButton"]:hover { border-color: var(--accent-line); color: var(--accent); }
+/* keep title and Settings on one line: a wrap makes the chat card taller than the map */
+.st-key-chat_head { flex-wrap: nowrap !important; }
+.st-key-chat_head > div:first-child { flex: 1 1 auto; min-width: 0; }
+.st-key-chat_head > div:last-child { flex: none; width: auto !important; }
+.cra-chat-title > div { min-width: 0; }
+.cra-chat-title small { display: block; line-height: 1.6rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 .st-key-chat_messages {
   border: none !important;
