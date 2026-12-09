@@ -1,0 +1,776 @@
+[
+ {
+  "scenario": "suez_closed",
+  "mode": "tools",
+  "question": "The Suez Canal is blocked. We ship containers from Shanghai to Rotterdam on a large container ship. What are the options, and how much longer and more expensive are they?",
+  "seconds": 142.9,
+  "facts": {
+   "baseline distance (nm)": 10553,
+   "best alternative distance (nm)": 13873,
+   "extra distance of best alternative (nm)": 3320,
+   "extra sea days of best alternative": 7.7
+  },
+  "answer": "# Shanghai → Rotterdam, Suez Canal blocked (ULCV, 20,000 TEU)\n\n**Situation**\n- Per your scenario, Suez is treated as closed. News context: carriers are only now resuming Suez transits after a ~3-year suspension (FreshPlaza, 1 Dec 2026; Hapag-Lloyd targets full return Q1 2027, Ahram Online, 1 Dec 2026), and the return is already causing European port congestion (Breakbulk.News, 1 Dec 2026).\n- IMF PortWatch (30-day avg to 29 Nov 2026): 44.6 transits/day, −41.5% vs 2023; containers 14.2/day, −26.8% vs 2023.\n\n**Affected links**\n- 84 of 231 hub links use Suez; worst hits are Gulf–Mediterranean lanes (Jeddah–Constanta +23.6 days, Jeddah–Piraeus +23.2 days, Jebel Ali–Constanta +18.5 days).\n- Your Asia–North Europe lane: +7.7 to +9.0 days depending on detour.\n\n**Route options** (ULCV, 18 kn)\n\n| Route (via) | Distance nm | Sea days | Total cost USD | Extra vs baseline |\n|---|---|---|---|---|\n| Baseline: Suez + Bab el-Mandeb | 10,553 | 24.4 | 8,315,560 | — |\n| Cape of Good Hope via Sunda | 13,873 | 32.1 | 7,553,130 | +7.7 days, −762,430 |\n| Cape of Good Hope via Malacca | 14,049 | 32.5 | 7,649,261 | +8.1 days, −666,299 |\n| Cape of Good Hope direct | 14,426 | 33.4 | 7,854,550 | +9.0 days, −461,010 |\n\nNote: the Cape detour is *cheaper* here only because the baseline carries Suez tolls (~0.98M) plus a 1% Bab el-Mandeb war-risk premium (1.5M). It also burns ~3,900 t more CO2 (+3,875 t on the Sunda option).\n\n**Risk assessment**\n- **High** — a full Suez closure adds ~8 days and ~3,300 nm to every Asia–Europe container voyage; the Cape route removes war-risk exposure but lengthens schedules and raises CO2, and European ports are already congested from the Suez return.\n\n**Recommendations**\n- Short-term: reroute via Cape of Good Hope (Sunda option) to avoid Red Sea war-risk; book extra vessel capacity for ~8 extra days; pre-position inventory in Rotterdam.\n- Medium-term: hedge fuel and charter rates (VLSFO fell ~20% in early Nov 2026 — volatile); monitor Suez reopening (Hapag-Lloyd Q1 2027) to time the switch back.\n\n**Assumptions & sources**\n- ULCV 20,000 TEU @ 18 kn; VLSFO 750 USD/t (13 Nov 2026), charter 90k USD/day, Suez toll 700k base ×1.4, Bab el-Mandeb war-risk 1% of hull (150M), EU ETS 100 USD/t CO2 (50% share, Nov 2026 EUA ~87 EUR) — cost model as of 18 Nov 2026. Sources: IMF PortWatch, searoute maritime network, gCaptain/Google News, Ship & Bunker, HARPEX.",
+  "llm_calls": 4,
+  "tokens": 21195,
+  "tools_used": [
+   "get_news",
+   "get_chokepoint_traffic",
+   "compare_routes",
+   "find_affected_routes"
+  ],
+  "fact_hits": {
+   "baseline distance (nm)": true,
+   "best alternative distance (nm)": true,
+   "extra distance of best alternative (nm)": true,
+   "extra sea days of best alternative": true
+  },
+  "figures": 45,
+  "unbacked_figures": [
+   "13",
+   "20,000",
+   "29",
+   "30"
+  ],
+  "cites_sources": true
+ },
+ {
+  "scenario": "suez_closed",
+  "mode": "baseline",
+  "question": "The Suez Canal is blocked. We ship containers from Shanghai to Rotterdam on a large container ship. What are the options, and how much longer and more expensive are they?",
+  "seconds": 29.5,
+  "facts": {
+   "baseline distance (nm)": 10553,
+   "best alternative distance (nm)": 13873,
+   "extra distance of best alternative (nm)": 3320,
+   "extra sea days of best alternative": 7.7
+  },
+  "answer": "As a maritime transport risk analyst, I must first clarify a critical premise: **The Suez Canal is not currently blocked.** As of my last update, the Suez Canal is operational, though it faces periodic congestion, geopolitical tensions (e.g., Red Sea/Houthi attacks), and occasional single-ship incidents (like the *Ever Given* in 2021).\n\nHowever, I will answer your question **hypothetically**, assuming a **full, indefinite blockage** of the Suez Canal. This is a standard stress-test scenario in maritime risk modeling.\n\n---\n\n### **Baseline: Shanghai → Rotterdam via Suez Canal**\n- **Distance:** ~11,500 nautical miles (nm)\n- **Transit Time:** ~18–22 days (depending on speed, port dwell, and weather)\n- **Fuel Consumption:** ~12,000–14,000 metric tons of VLSFO (Very Low Sulfur Fuel Oil) for a 14,000–16,000 TEU vessel\n- **Canal Transit Fee:** ~$1.0–$1.5 million per transit (for a large container ship)\n- **Total Cost (Freight + Fuel + Canal):** ~$1.2–$1.8 million per voyage (excluding port charges, insurance, and charter premium)\n\n---\n\n### **Option 1: Cape of Good Hope (South Africa) Detour**\nThis is the **primary and most common alternative** when Suez is blocked.\n\n#### **Route:**\nShanghai → Indian Ocean → Around the Cape of Good Hope → Atlantic Ocean → Rotterdam\n\n#### **Key Metrics:**\n| Parameter | Suez Route | Cape Route | Delta |\n|-----------|------------|------------|-------|\n| **Distance** | ~11,500 nm | ~14,500–15,000 nm | **+3,000–3,500 nm (+26–30%)** |\n| **Transit Time** | ~18–22 days | ~28–35 days | **+10–13 days (+50–60%)** |\n| **Fuel Consumption** | ~13,000 MT | ~17,000–18,000 MT | **+4,000–5,000 MT (+30–38%)** |\n| **Canal Fee** | ~$1.2M | $0 | **-$1.2M** |\n| **Additional Fuel Cost** | — | ~$4.0–$5.5M (at $800–$1,100/MT) | **+$4.0–$5.5M** |\n| **Net Cost Impact** | — | — | **+$2.8–$4.3M per voyage** |\n\n#### **Why It’s More Expensive:**\n1. **Fuel:** The extra 3,000+ nm requires significantly more fuel. At current bunker prices (~$800–$1,100/MT for VLSFO), this adds **$4–5.5 million** in fuel costs.\n2. **Time Cost:** The ship is out of service for 10–13 extra days. If chartered on a time charter, this means **10–13 extra days of charter hire** (~$20,000–$30,000/day for a large container ship), adding **$200,000–$390,000**.\n3. **Insurance:** War risk and hull/machinery insurance premiums may rise due to longer exposure in high-risk areas (e.g., Gulf of Aden, South Atlantic).\n4. **Crew & Provisions:** Extra days mean higher crew wages and food costs (~$50,000–$100,000).\n\n#### **Total Estimated Cost Increase:**\n- **Direct Costs (Fuel + Time + Crew):** **+$4.5–$6.0 million per voyage**\n- **Net of Saved Canal Fee:** **+$3.3–$4.8 million per voyage**\n\n#### **Operational Impacts:**\n- **Vessel Availability:** A ship that would complete 2 round trips in 40 days now completes only 1.5. This reduces fleet utilization by ~25–30%.\n- **Port Congestion:** Cape Town and other South African ports may face congestion, adding 2–5 days of delay.\n- **Weather:** The Cape of Good Hope is notorious for rough seas (especially in winter), increasing risk of cargo damage and slower speeds.\n\n---\n\n### **Option 2: Panama Canal (Not Viable for Shanghai–Rotterdam)**\n- **Why Not?** The Panama Canal is **not on the direct route** between Shanghai and Rotterdam. To use it, you would have to:\n  1. Go from Shanghai to the Pacific coast of the Americas (e.g., Los Angeles).\n  2. Cross the Panama Canal.\n  3. Go up the Atlantic coast to Rotterdam.\n- **Distance:** ~20,000+ nm (vs. 11,500 nm via Suez)\n- **Transit Time:** ~45–50 days\n- **Cost:** Prohibitively expensive. Fuel costs alone would exceed **$10 million**.\n- **Conclusion:** **Not a practical option** for this trade lane.\n\n---\n\n### **Option 3: Multimodal Shift (Rail + Sea)**\nIf the blockage is prolonged, shippers may shift some cargo to **rail** via the **China–Europe Railway Express** (e.g., via Kazakhstan, Russia, or Iran).\n\n#### **Key Metrics:**\n| Parameter | Sea (Cape) | Rail (China–Europe) |\n|-----------|------------|---------------------|\n| **Transit Time** | ~30–35 days | ~15–20 days |\n| **Cost per TEU** | ~$1,500–$2,500 | ~$3,000–$5,000 |\n| **Capacity** | High (14,000+ TEU per ship) | Low (~50–100 TEU per train) |\n| **Reliability** | Moderate (weather, port delays) | High (but subject to border delays) |\n\n#### **Analysis:**\n- **Cost:** Rail is **2–3x more expensive** per TEU than sea freight.\n- **Capacity:** Rail can only handle a small fraction of container volume. It is suitable for **high-value, time-sensitive cargo** (electronics, pharmaceuticals), not bulk commodities.\n- **Geopolitical Risk:** Rail routes via Russia face sanctions and border delays. Routes via Iran or Central Asia are less developed.\n\n#### **Conclusion:**\n- **Not a full replacement** for sea freight.\n- **Useful for premium cargo** where speed justifies the cost.\n\n---\n\n### **Option 4: Air Freight (For Critical Cargo)**\n- **Transit Time:** 3–5 days\n- **Cost per TEU:** ~$15,000–$30,000 (vs. $1,500–$2,500 by sea)\n- **Capacity:** Extremely limited.\n- **Conclusion:** Only for **emergency, high-value, low-volume** cargo.\n\n---\n\n### **Summary: Impact of a Full Suez Blockage**\n\n| Option | Transit Time | Cost Increase (per 14,000 TEU ship) | Viability |\n|--------|--------------|-------------------------------------|-----------|\n| **Cape of Good Hope** | +10–13 days | **+$3.3–$4.8 million** | **Primary alternative** |\n| **Panama Canal** | +25–30 days | **+$8–$10 million** | **Not viable** |\n| **Rail (China–Europe)** | -10–15 days (vs. Cape) | **+$20–$50 million** (for equivalent volume) | **Limited to high-value cargo** |\n| **Air Freight** | -25–30 days | **+$200–$400 million** (for equivalent volume) | **Emergency only** |\n\n---\n\n### **Risk Mitigation Recommendations**\n1. **Contractual Clauses:** Ensure contracts include **force majeure** and **route deviation** clauses that allow for Cape of Good Hope routing without penalty.\n2. **Insurance:** Review war risk and hull/machinery insurance to ensure coverage for Cape routing.\n3. **Inventory Management:** Increase safety stock for critical goods to buffer against 10–13 day delays.\n4. **Diversification:** Consider splitting cargo between sea (Cape) and rail for high-value items.\n5. **Monitoring:** Track Suez Canal status daily. Even partial blockages or congestion can add 3–7 days of delay.\n\n### **Final Note**\nA full Suez blockage is a **black swan event** with global economic implications. The Cape of Good Hope is the only practical maritime alternative, but it adds **~30% to voyage costs** and **~50% to transit time**. Shippers should prepare for **freight rate spikes** (likely +$500–$1,000/TEU) and **port congestion** in Rotterdam and Shanghai.",
+  "llm_calls": 1,
+  "tokens": 2166,
+  "tools_used": [],
+  "fact_hits": {
+   "baseline distance (nm)": true,
+   "best alternative distance (nm)": true,
+   "extra distance of best alternative (nm)": true,
+   "extra sea days of best alternative": true
+  },
+  "figures": 98,
+  "unbacked_figures": [
+   "$1,000",
+   "$1,100",
+   "$1,500",
+   "$1.2M",
+   "$1.8 million",
+   "$10 million",
+   "$100,000",
+   "$15,000",
+   "$2,500",
+   "$20,000",
+   "$200,000",
+   "$3,000",
+   "$30,000",
+   "$390,000",
+   "$4.3M",
+   "$4.8 million",
+   "$400 million",
+   "$5.5M",
+   "$50 million",
+   "$50,000",
+   "$6.0 million",
+   "$800",
+   "+$20",
+   "+$200",
+   "+$500",
+   "+10",
+   "+26",
+   "+3,000",
+   "+30",
+   "+50",
+   "-$1.2M",
+   "-10",
+   "10",
+   "11,500",
+   "13",
+   "13,000",
+   "15",
+   "15,000",
+   "18,000",
+   "20",
+   "20,000",
+   "22",
+   "28",
+   "3,000",
+   "30",
+   "35",
+   "38",
+   "40",
+   "45",
+   "5.5 million",
+   "50",
+   "60"
+  ],
+  "cites_sources": false
+ },
+ {
+  "scenario": "red_sea_war_risk",
+  "mode": "tools",
+  "question": "Houthi attacks make Bab el-Mandeb high-risk but it is still open. For a large container ship from Singapore to Rotterdam, is it cheaper to pay war-risk insurance or to go via the Cape of Good Hope?",
+  "seconds": 121.5,
+  "facts": {
+   "baseline distance (nm)": 8369,
+   "war-risk insurance on the baseline (USD)": 1500000
+  },
+  "answer": "**Situation**\n- Bab el-Mandeb is open but high-risk: Houthi attacks continue, war-insurance costs rising (EnergyNow, 2026-12-01); traffic down 29% y/y and 66% vs 2023 (IMF PortWatch, 30-day avg 26.6 vessels/day).\n- Suez still open, container transits actually up 51% y/y (14.2/day).\n\n**Affected links**\n- Singapore–Rotterdam (and all Asia–North Europe container lanes) must either pay war-risk premium through Bab el-Mandeb/Suez or detour via Cape of Good Hope (+3,489 nm, +8 days).\n\n**Route options** (ULCV 20,000 TEU, 18 kn)\n\n| Route | Distance nm | Sea days | Total cost USD | vs Suez route |\n|---|---|---|---|---|\n| Via Suez + Bab el-Mandeb war-risk (1.0% of hull) | 8,369 | 19.4 | 7,126,862 | baseline |\n| Via Cape of Good Hope (no war-risk) | 11,858 | 27.4 | 6,456,042 | **−670,820 (cheaper)** |\n\n**Risk assessment**\n- **High** — Cape is cheaper today, but only because the model's 1.0% war-risk premium (≈$1.5M) is at the low end of the reported 0.5–2% market range; at 2% the Suez route costs ~$8.6M and Cape's advantage widens to ~$2.1M.\n\n**Recommendations**\n- Short-term: route via Cape of Good Hope; it saves ~$0.67M per voyage at current premium levels.\n- Short-term: if transit time matters (tight delivery windows), budget ~$1.5M war-risk premium and accept the 8-day saving via Suez.\n- Short-term: monitor war-risk quotes weekly — the break-even premium is ~0.45% of hull value; below that, Suez becomes cheaper.\n- Medium-term: pre-negotiate Cape-of-Hope capacity with carriers to lock in charter rates while detour demand is high.\n- Medium-term: hedge fuel (VLSFO) and EU ETS exposure, both of which rise ~40% on the Cape routing.\n\n**Assumptions & sources**\n- ULCV 20,000 TEU, 18 kn, $90k/day charter, $150M hull; VLSFO $750/t (13 Nov 2026); Suez toll $980k; war-risk 1.0% Bab el-Mandeb (model default, market 0.5–2%, Jul 2026); EU ETS 50% at $100/t CO2. Sources: IMF PortWatch, searoute maritime network, Google News, cost model (as of 2026-11-18).",
+  "llm_calls": 4,
+  "tokens": 22060,
+  "tools_used": [
+   "get_news",
+   "get_chokepoint_traffic",
+   "get_chokepoint_traffic",
+   "compare_routes",
+   "compare_routes"
+  ],
+  "fact_hits": {
+   "baseline distance (nm)": true,
+   "war-risk insurance on the baseline (USD)": true
+  },
+  "figures": 34,
+  "unbacked_figures": [
+   "$2.1M",
+   "$8.6M",
+   "11",
+   "20,000"
+  ],
+  "cites_sources": true
+ },
+ {
+  "scenario": "red_sea_war_risk",
+  "mode": "baseline",
+  "question": "Houthi attacks make Bab el-Mandeb high-risk but it is still open. For a large container ship from Singapore to Rotterdam, is it cheaper to pay war-risk insurance or to go via the Cape of Good Hope?",
+  "seconds": 242.7,
+  "facts": {
+   "baseline distance (nm)": 8369,
+   "war-risk insurance on the baseline (USD)": 1500000
+  },
+  "answer": "To determine whether it is cheaper to pay war-risk insurance (WRI) for the Suez Canal route or to divert via the Cape of Good Hope, we must compare the **incremental costs** of each option against the **baseline cost** of the voyage.\n\n### Key Assumptions & Context (as of mid-2024)\n\n1.  **Vessel**: Large Container Ship (e.g., 14,000–24,000 TEU).\n2.  **Route A (Suez)**: Singapore → Suez Canal → Rotterdam.\n    *   Distance: ~10,500 nautical miles (nm).\n    *   Transit time: ~18–20 days.\n3.  **Route B (Cape)**: Singapore → Cape of Good Hope → Rotterdam.\n    *   Distance: ~13,500–14,000 nm.\n    *   Transit time: ~28–32 days.\n    *   **Extra distance**: ~3,000–3,500 nm.\n    *   **Extra time**: ~10–12 days.\n\n---\n\n### Cost Comparison\n\n#### 1. War-Risk Insurance (WRI) for Suez Route\n*   **Rate**: War-risk premiums for the Red Sea/Bab el-Mandeb have surged. As of 2024, WRI rates for large container ships transiting the Red Sea are typically **$15,000–$30,000 per transit** (one-way), depending on the insurer, vessel size, and specific risk assessment. Some reports indicate rates can spike higher during active attack periods.\n*   **Total WRI Cost**: **~$20,000–$30,000** (one-way).\n\n#### 2. Additional Costs of Cape of Good Hope Diversion\nDiverting via the Cape incurs several incremental costs:\n\n| Cost Component | Estimate (One-Way) | Notes |\n| :--- | :--- | :--- |\n| **Extra Fuel** | **$1.5M – $2.5M** | 3,000–3,500 nm extra. At ~$600–$800/ton for VLSFO/MGO blend, and ~10–12 tons fuel per 100 nm, this is the dominant cost. |\n| **Extra Time (Opportunity Cost)** | **$500k – $1M** | 10–12 days extra. Vessel daily hire rate for large containers is ~$50k–$100k/day. If the ship is on a time charter, the charterer pays. If on voyage charter, the shipowner may absorb or pass on this cost. |\n| **Crew & Provisions** | **$50k – $100k** | 10–12 days extra crew wages, food, and supplies. |\n| **Port Charges & Canal Fees** | **-$100k – -$150k** | **Savings**: You avoid Suez Canal transit fees (~$1M–$1.5M for a large container ship). *However*, this is a **baseline cost** for the Suez route, not an incremental cost of the Cape route. For comparison, we must include Suez fees in the Suez total. |\n\n> **Important**: The Suez Canal fee is a **fixed cost** for Route A. The Cape route avoids it, but the fuel and time costs are so high that they far exceed the canal fee.\n\n#### 3. Total Cost Comparison (Incremental)\n\n| Cost Item | Suez Route (with WRI) | Cape Route (Diversion) |\n| :--- | :--- | :--- |\n| **Base Voyage Cost** | Fuel + Crew + Port Fees | Fuel + Crew + Port Fees |\n| **Suez Canal Fee** | **~$1.2M** | $0 |\n| **War-Risk Insurance** | **~$25,000** | $0 |\n| **Extra Fuel (vs. Suez)** | $0 | **~$2.0M** |\n| **Extra Time Cost** | $0 | **~$750,000** |\n| **Extra Crew/Provisions** | $0 | **~$75,000** |\n| **Total Incremental Cost vs. Baseline** | **~$1.225M** | **~$2.825M** |\n\n### Conclusion: Which is Cheaper?\n\n**It is significantly cheaper to pay war-risk insurance and transit the Suez Canal.**\n\n*   **Suez Route Total Premium Cost**: ~$1.225M (Canal fee + WRI)\n*   **Cape Route Total Premium Cost**: ~$2.825M (Extra fuel + time + crew)\n*   **Difference**: The Cape diversion costs **~$1.6M more** per voyage than the Suez route, even after accounting for the Suez Canal fee.\n\n### Why Do Ships Still Divert?\n\nDespite the higher cost, many shipping lines (e.g., Maersk, MSC, Hapag-Lloyd) have chosen to divert via the Cape for several reasons:\n\n1.  **Risk Aversion**: War-risk insurance covers *physical damage* to the vessel, but **not** all risks. It does not cover:\n    *   **Cargo delays** (which can incur massive contractual penalties).\n    *   **Crew safety** (psychological and physical risk).\n    *   **Operational disruption** (e.g., being forced to turn back, waiting for escort, or port closures).\n2.  **Supply Chain Reliability**: The 10–12 day delay is predictable. The Suez route, while faster, is **unpredictable** due to potential attacks, mine threats, or sudden closures. For just-in-time manufacturing, reliability often outweighs cost.\n3.  **Insurance Availability**: Some insurers have **withdrawn coverage** or imposed strict conditions (e.g., requiring naval escort, which is often unavailable for commercial ships). If WRI is unavailable or prohibitively expensive (>$100k), the Cape becomes the only option.\n4.  **Regulatory & Safety Protocols**: Flag states and port states may impose additional safety requirements that make Suez transit operationally complex.\n\n### Final Answer\n\n**For a single voyage, paying war-risk insurance and transiting the Suez Canal is cheaper by approximately $1.5–$2.0 million per large container ship.**\n\nHowever, **most major shipping lines still prefer the Cape of Good Hope** because:\n*   The **predictability** of the Cape route reduces supply chain risk.\n*   **War-risk insurance** may be unavailable, limited, or come with high deductibles.\n*   The **cost of delay** (if an attack occurs in the Red Sea) can far exceed the fuel savings of the Suez route.\n\n**Recommendation**: If your primary objective is **minimum cost per voyage** and you can secure reliable WRI, **use the Suez Canal**. If your primary objective is **supply chain reliability and risk mitigation**, **use the Cape of Good Hope**.",
+  "llm_calls": 1,
+  "tokens": 1687,
+  "tools_used": [],
+  "fact_hits": {
+   "baseline distance (nm)": false,
+   "war-risk insurance on the baseline (USD)": true
+  },
+  "figures": 54,
+  "unbacked_figures": [
+   "$1.225M",
+   "$1.2M",
+   "$1.6M",
+   "$100k",
+   "$15,000",
+   "$20,000",
+   "$25,000",
+   "$30,000",
+   "$50k",
+   "$600",
+   "$75,000",
+   "$750,000",
+   "$800",
+   "-$100k",
+   "-$150k",
+   "10",
+   "12",
+   "13,500",
+   "14,000",
+   "20",
+   "24,000",
+   "28",
+   "3,000",
+   "3,500",
+   "32"
+  ],
+  "cites_sources": false
+ },
+ {
+  "scenario": "hormuz_links",
+  "mode": "tools",
+  "question": "If the Strait of Hormuz closes, how many of the main port-to-port links are affected, and how many are cut off completely?",
+  "seconds": 57.7,
+  "facts": {
+   "hub links affected": 40,
+   "links cut off entirely": 40
+  },
+  "answer": "**Strait of Hormuz closure — network impact**\n\n- **Affected links:** 40 of 231 main port-to-port links (≈17%)\n- **Cut off completely:** all 40 — no alternative sea route exists, since the Gulf ports (Jebel Ali, Ras Tanura) are only reachable via the Strait\n\n**Worst links (all cut, baseline distances):**\n\n| Link | Baseline distance |\n|---|---|\n| Mumbai – Jebel Ali | 1,192 nm |\n| Colombo – Jebel Ali | 1,947 nm |\n| Colombo – Ras Tanura | 2,185 nm |\n| Singapore – Jebel Ali | 3,524 nm |\n| Singapore – Ras Tanura | 3,763 nm |\n| Hong Kong – Jebel Ali | 4,969 nm |\n| Shenzhen – Jebel Ali | 4,983 nm |\n| Shanghai – Jebel Ali | 5,708 nm |\n| Shanghai – Ras Tanura | 5,946 nm |\n| Busan – Jebel Ali | 6,065 nm |\n| Tokyo – Jebel Ali | 6,475 nm |\n| Tokyo – Ras Tanura | 6,713 nm |\n\n**Key point:** unlike the Suez or Panama closures, a Hormuz closure offers no detour — every link touching a Gulf port is severed, not just lengthened. Cargo would have to be rerouted to non-Gulf destinations or moved by pipeline/land where available.\n\n**Assumptions & sources:** 18-knot service speed, ULCV default; searoute maritime network (231 hub-port links).",
+  "llm_calls": 2,
+  "tokens": 6585,
+  "tools_used": [
+   "find_affected_routes"
+  ],
+  "fact_hits": {
+   "hub links affected": true,
+   "links cut off entirely": true
+  },
+  "figures": 18,
+  "unbacked_figures": [
+   "17"
+  ],
+  "cites_sources": true
+ },
+ {
+  "scenario": "hormuz_links",
+  "mode": "baseline",
+  "question": "If the Strait of Hormuz closes, how many of the main port-to-port links are affected, and how many are cut off completely?",
+  "seconds": 83.2,
+  "facts": {
+   "hub links affected": 40,
+   "links cut off entirely": 40
+  },
+  "answer": "As a maritime transport risk analyst, I must clarify a critical distinction in your premise: **The Strait of Hormuz does not \"close\" in the sense of a physical blockade that stops all traffic instantly, but a *de facto* closure (due to war, mine-laying, or insurance withdrawal) would have catastrophic, specific impacts.**\n\nThere is no single official list of \"main port-to-port links\" with a fixed number, as shipping routes are dynamic. However, we can quantify the impact based on **global trade volume, key commodity flows, and major shipping lanes**.\n\n### 1. **How Many Port-to-Port Links Are Affected?**\n**Answer: Virtually all major global energy and bulk trade links involving the Persian Gulf are affected.**\n\n- **Directly Affected Links:** All routes connecting **Persian Gulf ports** (e.g., Ras Tanura, Jebel Ali, Hamriyah, Dammam, Basra) to **any global destination** (Asia, Europe, North America, Africa).\n- **Indirectly Affected Links:** Routes that rely on **tanker capacity** or **insurance premiums** globally. A Hormuz closure would spike freight rates worldwide, affecting even non-Gulf routes due to vessel repositioning and risk premium inflation.\n\n**Concrete Figures:**\n- **~20–25% of global seaborne oil trade** passes through the Strait of Hormuz.\n- **~20% of global LNG trade** (primarily from Qatar) passes through the Strait.\n- **~10–15% of global bulk cargo** (including petrochemicals, fertilizers, and some dry bulk) is affected.\n\n### 2. **How Many Are Cut Off Completely?**\n**Answer: All direct maritime links from Persian Gulf ports to the outside world are cut off completely.**\n\nIf the Strait is closed:\n- **100% of direct maritime exports** from Saudi Arabia, UAE, Qatar, Kuwait, Iraq, and Iran are halted.\n- **100% of direct maritime imports** into these countries are halted.\n\n**However, not all trade is lost entirely.** Some flows can be rerouted via **land-based pipelines** or **alternative ports**, though at significant cost and capacity limits:\n\n#### **Key Rerouting Options (Partial Mitigation):**\n1. **Saudi Arabia:**\n   - **East-West Pipeline (Petroline):** Can bypass Hormuz by shipping from **Yanbu** (Red Sea) to Europe/Asia.\n   - **Capacity:** ~5–7 million barrels per day (mb/d).\n   - **Limitation:** Only ~50–60% of Saudi exports can be rerouted. The rest are stranded.\n\n2. **UAE:**\n   - **Habshan-Fujairah Pipeline:** Can bypass Hormuz by shipping from **Fujairah** (Gulf of Oman).\n   - **Capacity:** ~1.5–2 mb/d.\n   - **Limitation:** Only ~30–40% of UAE exports can be rerouted.\n\n3. **Qatar:**\n   - **No significant pipeline bypass** for LNG. Qatar’s LNG exports are **100% dependent** on the Strait.\n   - **Result:** Qatar’s LNG exports are **cut off completely**.\n\n4. **Kuwait, Iraq, Iran:**\n   - **No significant pipeline bypass** to the Red Sea or Gulf of Oman.\n   - **Result:** Their exports are **cut off completely** via sea.\n\n### **Summary of Impact:**\n\n| Metric | Estimate |\n|--------|----------|\n| **Global Oil Trade Affected** | ~20–25% (17–20 mb/d) |\n| **Global LNG Trade Affected** | ~20% (Qatar’s entire export volume) |\n| **Directly Cut Off (No Bypass)** | Qatar, Kuwait, Iraq, Iran (100% of their seaborne exports) |\n| **Partially Reroutable** | Saudi Arabia (~50–60%), UAE (~30–40%) |\n| **Total Oil Supply Disruption** | ~8–12 mb/d (if no rerouting) |\n| **Total LNG Supply Disruption** | ~77–80 million tonnes per year (Qatar’s entire export) |\n\n### **Conclusion:**\n- **Affected Links:** All major global energy trade links involving the Persian Gulf.\n- **Cut Off Completely:** All direct maritime links from Persian Gulf ports. **Qatar, Kuwait, Iraq, and Iran** are completely cut off from seaborne exports. **Saudi Arabia and UAE** are partially cut off, with only a fraction of their exports reroutable via pipelines.\n\n**Risk Note:** A Hormuz closure would trigger an immediate global energy crisis, with oil prices potentially spiking to **$150–$200+/barrel** and LNG prices doubling or tripling, depending on the duration and geopolitical response.",
+  "llm_calls": 1,
+  "tokens": 1145,
+  "tools_used": [],
+  "fact_hits": {
+   "hub links affected": false,
+   "links cut off entirely": false
+  },
+  "figures": 28,
+  "unbacked_figures": [
+   "$150",
+   "$200",
+   "10",
+   "100",
+   "12",
+   "15",
+   "17",
+   "20",
+   "25",
+   "30",
+   "50",
+   "60",
+   "7 million",
+   "77",
+   "80 million"
+  ],
+  "cites_sources": false
+ },
+ {
+  "scenario": "panama_traffic",
+  "mode": "tools",
+  "question": "How many vessels per day currently transit the Panama Canal, and how does that compare with a year ago?",
+  "seconds": 19.4,
+  "facts": {
+   "recent transits per day": 27.5,
+   "change vs year_ago (%)": -12.4
+  },
+  "answer": "**Panama Canal traffic (30-day average, 31 Oct – 29 Nov 2026, IMF PortWatch):**\n\n- **Total: 27.5 vessels/day**, down **12.4%** vs. a year ago (31.4/day)\n- By type:\n  - Tankers: 12.1/day (−9.0% y/y)\n  - Containers: 8.0/day (flat y/y)\n  - Dry bulk: 3.5/day (−39.7% y/y)\n- Capacity: ~772,000 dwt/day, −16.2% y/y\n- Still **13.2% above the 2023 average** (24.3/day)\n\nThe year-on-year decline is driven mainly by dry bulk and tankers, while container traffic is unchanged.",
+  "llm_calls": 2,
+  "tokens": 6299,
+  "tools_used": [
+   "get_chokepoint_traffic"
+  ],
+  "fact_hits": {
+   "recent transits per day": true,
+   "change vs year_ago (%)": true
+  },
+  "figures": 12,
+  "unbacked_figures": [],
+  "cites_sources": true
+ },
+ {
+  "scenario": "panama_traffic",
+  "mode": "baseline",
+  "question": "How many vessels per day currently transit the Panama Canal, and how does that compare with a year ago?",
+  "seconds": 71.6,
+  "facts": {
+   "recent transits per day": 27.5,
+   "change vs year_ago (%)": -12.4
+  },
+  "answer": "As of mid-2024, the Panama Canal is transited by approximately **30 to 35 vessels per day** on average.\n\n### Comparison with a Year Ago (Mid-2023)\nThis represents a **significant decline** compared to a year ago. In mid-2023, the daily average was closer to **40–45 vessels per day**.\n\n### Key Context & Reasons for the Decline\n1.  **Drought and Water Restrictions**: The primary driver of the reduction is the severe drought affecting Lake Gatún, the canal’s primary water source. The Panama Canal Authority (ACP) has imposed strict draft (water depth) restrictions and reduced the number of daily transits to conserve water.\n2.  **Transit Numbers**:\n    *   **2023**: The canal handled approximately **13,000–14,000 transits** for the full year.\n    *   **2024 (Projected)**: Current trends suggest the 2024 total may fall to around **11,000–12,000 transits**, a drop of roughly **15–20%** year-over-year.\n3.  **Vessel Size**: While the *number* of vessels has decreased, the *average size* of transiting vessels has also been constrained. Many large container ships (20,000+ TEU) are either bypassing the canal entirely (taking the longer route around Cape Horn) or waiting for favorable water levels, further reducing daily throughput.\n\n### Geopolitical & Operational Implications\n*   **Cape Horn Diversion**: A significant portion of the lost Panama Canal traffic has shifted to the Cape Horn route, increasing voyage times by 7–10 days and raising fuel costs and emissions.\n*   **Supply Chain Disruption**: The reduced capacity has contributed to global shipping congestion, higher freight rates, and delays in just-in-time supply chains, particularly for trade between Asia and the U.S. East Coast.\n*   **ACP Mitigation**: The ACP has implemented a \"water-saving\" transit schedule, prioritizing certain vessel types and limiting daily transits to as few as **20–25 vessels** on some days during peak drought periods.\n\n### Summary\n| Metric | Mid-2023 (Approx.) | Mid-2024 (Current) | Change |\n| :--- | :---: | :---: | :---: |\n| **Daily Transits** | 40–45 | 30–35 | **↓ ~20–25%** |\n| **Annual Transits (Projected)** | ~13,500 | ~11,500 | **↓ ~15%** |\n\n*Note: Exact daily numbers fluctuate based on real-time water levels, weather, and ACP scheduling. The figures above reflect average operational conditions as of Q2 2024.*",
+  "llm_calls": 1,
+  "tokens": 705,
+  "tools_used": [],
+  "fact_hits": {
+   "recent transits per day": true,
+   "change vs year_ago (%)": false
+  },
+  "figures": 23,
+  "unbacked_figures": [
+   "10",
+   "11,000",
+   "11,500",
+   "12,000",
+   "13,000",
+   "13,500",
+   "14,000",
+   "20",
+   "20,000",
+   "35",
+   "45"
+  ],
+  "cites_sources": false
+ },
+ {
+  "scenario": "suez_traffic_vs_2023",
+  "mode": "tools",
+  "question": "How much has daily traffic through the Suez Canal changed compared with 2023, before the Red Sea crisis?",
+  "seconds": 112.4,
+  "facts": {
+   "recent transits per day": 44.6,
+   "change vs 2023 (%)": -41.5
+  },
+  "answer": "**Suez Canal traffic vs. 2023** (30-day average, 31 Oct – 29 Nov 2026, IMF PortWatch):\n\n- **Total transits: 44.6/day vs. 76.3/day in 2023 → −41.5%**\n- Container ships: 14.2/day vs. 19.4 → −26.8%\n- Tankers: 15.1/day vs. 25.0 → −39.6%\n- Dry bulk: 9.5/day vs. 23.1 → −58.9%\n- Deadweight capacity: ~1.91 Mt/day vs. ~3.48 Mt → −45.2%\n\nTraffic is still well below pre-crisis 2023 levels, though slightly up (+4.7%) versus the same window a year ago.",
+  "llm_calls": 2,
+  "tokens": 6327,
+  "tools_used": [
+   "get_chokepoint_traffic"
+  ],
+  "fact_hits": {
+   "recent transits per day": true,
+   "change vs 2023 (%)": true
+  },
+  "figures": 15,
+  "unbacked_figures": [
+   "29",
+   "30",
+   "31"
+  ],
+  "cites_sources": true
+ },
+ {
+  "scenario": "suez_traffic_vs_2023",
+  "mode": "baseline",
+  "question": "How much has daily traffic through the Suez Canal changed compared with 2023, before the Red Sea crisis?",
+  "seconds": 15.7,
+  "facts": {
+   "recent transits per day": 44.6,
+   "change vs 2023 (%)": -41.5
+  },
+  "answer": "It is important to clarify a critical premise in your question: **The Red Sea crisis (specifically the Houthi attacks on commercial shipping) did not begin in 2023.** It escalated significantly in **late 2023 and early 2024**, but the baseline for \"normal\" operations is best compared to **2022** or the **first half of 2023** before the attacks intensified.\n\nHowever, to answer your core question about the **change in daily traffic through the Suez Canal compared to pre-crisis levels (early 2023/2022)**, here are the concrete figures and trends:\n\n### 1. Baseline: Pre-Crisis Traffic (2022–Early 2023)\n- **2022 Average Daily Transits:** ~50–55 vessels per day.\n- **Early 2023 (Jan–Feb):** ~50–55 vessels per day.\n- **Peak Month (2022):** Some months saw over 60 transits per day.\n\n### 2. Post-Crisis Traffic (Late 2023–2024)\nFollowing the Houthi attacks that began in **October 2023** and intensified in **January 2024**, major shipping lines (Maersk, MSC, CMA CGM, Hapag-Lloyd, etc.) rerouted around the Cape of Good Hope.\n\n- **Late 2023 (Nov–Dec):** Daily transits dropped to **~35–40 vessels/day**.\n- **2024 (Q1–Q2):** Daily transits stabilized at **~30–35 vessels/day**.\n- **2024 Average (as of mid-2024):** ~32–34 vessels/day.\n\n### 3. Quantified Change\n- **Reduction in Daily Transits:**  \n  - From ~52 (2022 avg) to ~33 (2024 avg) = **~37% decline**.\n  - From ~50 (early 2023) to ~33 (2024) = **~34% decline**.\n\n- **Reduction in TEU (Twenty-foot Equivalent Unit) Throughput:**  \n  - Pre-crisis: ~1.5–1.6 million TEUs/month.\n  - Post-crisis (2024): ~1.0–1.1 million TEUs/month.\n  - **Decline:** ~30–35% in container volume.\n\n### 4. Key Drivers of the Decline\n- **Rerouting:** ~40–50% of Asia–Europe container traffic bypassed Suez entirely.\n- **Vessel Size:** Larger vessels (ULCVs) were disproportionately affected, as the Cape route adds 10–14 days and increases fuel costs, making them less viable for time-sensitive cargo.\n- **Insurance Costs:** War risk premiums in the Red Sea/Suez area rose from ~0.1% to 1–3% of vessel value, discouraging transit.\n\n### 5. Recent Developments (2024–2025)\n- **Partial Recovery:** In **mid-2024**, some shipping lines resumed limited Suez transits for non-critical cargo or smaller vessels, but the majority of high-value, time-sensitive cargo still bypasses the canal.\n- **2025 Outlook:** As of early 2025, daily transits remain **~30–35% below** pre-crisis levels. The Suez Canal Authority has reported revenue losses of **$1–1.5 billion** in 2024 compared to 2022.\n\n### Conclusion\nCompared to **early 2023** (pre-crisis), daily traffic through the Suez Canal has **declined by approximately 30–35%**, from ~50–55 vessels/day to ~30–35 vessels/day. This represents a loss of **~15–20 vessels per day** and a significant reduction in TEU throughput, primarily due to rerouting around the Cape of Good Hope.\n\n*Note: If you meant to compare 2024 to 2023, the decline is even steeper in the second half of 2023, but the full impact is best measured against 2022 or Q1 2023.*",
+  "llm_calls": 1,
+  "tokens": 1060,
+  "tools_used": [],
+  "fact_hits": {
+   "recent transits per day": false,
+   "change vs 2023 (%)": true
+  },
+  "figures": 36,
+  "unbacked_figures": [
+   "1.1 million",
+   "1.5 billion",
+   "10",
+   "20",
+   "30",
+   "32",
+   "33",
+   "34",
+   "35",
+   "37",
+   "55"
+  ],
+  "cites_sources": false
+ },
+ {
+  "scenario": "vlcc_gulf",
+  "mode": "tools",
+  "question": "A VLCC crude tanker sails from Ras Tanura to Rotterdam. Which route can it take, how long is it and what does the voyage cost?",
+  "seconds": 78.3,
+  "facts": {
+   "route distance (nm)": 11306,
+   "sea days": 36.2,
+   "voyage cost (USD)": 7549646
+  },
+  "answer": "## Ras Tanura → Rotterdam, VLCC\n\n**Situation**\n- Strait of Hormuz is effectively closed: tanker transits down ~98% vs 2023 (0.7/day vs 47.5, IMF PortWatch, 30d to 29 Nov 2026); news reports Houthi attacks on Saudi export routes and a Red Sea blockade (EnergyNow, 1 Dec 2026; Business Upturn, 28 Nov 2026).\n- Suez Canal is open but a VLCC cannot transit it (draft), so it is irrelevant for this cargo.\n\n**Affected links**\n- The only normal route (Hormuz → Indian Ocean → Cape of Good Hope) starts in the closed strait — with Hormuz blocked, the model finds **no feasible route** for this lane.\n- The Cape of Good Hope leg is open and normal; the choke is entirely at the origin.\n\n**Route options** (if Hormuz transits resume; war-risk premium 3% of hull value applied)\n\n| Route | Distance nm | Sea days | Total cost USD | Extra vs baseline |\n|---|---|---|---|---|\n| Baseline: Hormuz → Cape of Good Hope | 11,306 | 36.2 | 7,549,646 | — |\n| Alternative: via Cape Horn | 20,060 | 64.3 | 10,607,665 | +3,058,019 |\n\nBaseline cost breakdown: fuel 1.77M, charter time 1.81M, war-risk insurance 3.60M, EU ETS 0.37M; 25.2 USD/t DWT; 7,422 t CO2.\n\n**Risk assessment**\n- **Critical** — the origin strait is closed (traffic −98%), so the lane is currently unworkable; even when open, Hormuz war-risk insurance alone is ~48% of voyage cost.\n\n**Recommendations**\n- Short-term: hold cargo / defer loading until Hormuz reopens; secure war-risk cover quotes before committing.\n- Short-term: pre-negotiate Cape of Good Hope charter terms (13 kn, 65 t fuel/day) to lock rates.\n- Short-term: monitor UKMTO alerts and Hormuz tanker transits daily for reopening signals.\n- Medium-term: evaluate alternative Saudi loading points or pipeline-fed terminals (e.g., East Coast) to bypass Hormuz.\n- Medium-term: build a standing Cape Horn contingency plan for the Rotterdam lane.\n\n**Assumptions & sources**\n- VLCC, 13 kn, 65 t fuel/day, $50k/day charter, $120M hull; VLSFO $750/t (13 Nov 2026); war-risk Hormuz 3% (July 2026 market, Al Jazeera/Reuters); EU ETS 50% share, EUA ~87 EUR/t (Nov 2026). Sources: IMF PortWatch, searoute maritime network cost model (as of 18 Nov 2026), news via Google News.",
+  "llm_calls": 4,
+  "tokens": 20425,
+  "tools_used": [
+   "get_news",
+   "get_chokepoint_traffic",
+   "get_chokepoint_traffic",
+   "compare_routes",
+   "compare_routes"
+  ],
+  "fact_hits": {
+   "route distance (nm)": true,
+   "sea days": true,
+   "voyage cost (USD)": true
+  },
+  "figures": 31,
+  "unbacked_figures": [
+   "18",
+   "29",
+   "30",
+   "87"
+  ],
+  "cites_sources": true
+ },
+ {
+  "scenario": "vlcc_gulf",
+  "mode": "baseline",
+  "question": "A VLCC crude tanker sails from Ras Tanura to Rotterdam. Which route can it take, how long is it and what does the voyage cost?",
+  "seconds": 65.4,
+  "facts": {
+   "route distance (nm)": 11306,
+   "sea days": 36.2,
+   "voyage cost (USD)": 7549646
+  },
+  "answer": "As a maritime transport risk analyst, I must first clarify a critical physical constraint: **A VLCC (Very Large Crude Carrier) cannot sail directly from Ras Tanura to Rotterdam via the Suez Canal.**\n\n### 1. Route Feasibility Analysis\n\n*   **VLCC Draft:** Modern VLCCs (e.g., 320,000 DWT class) have a loaded draft of **22.5–23.5 meters**.\n*   **Suez Canal Limitation:** The Suez Canal’s maximum allowable draft is **20.1 meters** (as of recent dredging updates). Even with light ballast, a VLCC cannot transit the Suez Canal fully loaded.\n*   **Conclusion:** A VLCC carrying a full cargo of crude oil from Ras Tanura (Saudi Arabia) to Rotterdam (Netherlands) **must go around the Cape of Good Hope** (South Africa). There is no other viable route for a fully loaded VLCC.\n\n> **Note:** Smaller tankers (Aframax, Suezmax) can use the Suez Canal, but VLCCs cannot. If the cargo were split, it would be economically inefficient compared to a single VLCC voyage around the Cape.\n\n---\n\n### 2. The Only Viable Route: Cape of Good Hope\n\n#### **Route Path:**\n1.  **Departure:** Ras Tanura, Saudi Arabia (Persian Gulf)\n2.  **Transit:** Persian Gulf → Strait of Hormuz → Arabian Sea\n3.  **Southbound:** Indian Ocean → Mozambique Channel\n4.  **Cape Passage:** Around the Cape of Good Hope, South Africa\n5.  **Northbound:** Atlantic Ocean → Bay of Biscay\n6.  **Arrival:** Rotterdam, Netherlands\n\n#### **Distance:**\n*   **Great Circle Distance (approx.):** 11,500–12,000 nautical miles (nm)\n*   **Practical Voyage Distance:** **~12,500–13,000 nm**  \n    *(Accounts for weather routing, current conditions, and port approach/exit maneuvers.)*\n\n#### **Voyage Duration:**\n*   **Average Speed:** 12–14 knots (VLCCs typically cruise at 12–13 knots to optimize fuel efficiency).\n*   **Transit Time:**  \n    *   At 12 knots: ~12,500 nm ÷ 12 kts = **~1,042 hours ≈ 43.4 days**  \n    *   At 13 knots: ~12,500 nm ÷ 13 kts = **~962 hours ≈ 40.1 days**  \n    *   **Typical Estimate:** **40–45 days** (including port delays, weather windows, and potential detours).\n\n---\n\n### 3. Voyage Cost Breakdown\n\nVoyage costs for a VLCC are composed of **fixed costs** (ownership/operating) and **variable costs** (fuel, port charges, canal fees, insurance). Since the Suez Canal is not used, there are **no Suez Canal transit fees**.\n\n#### **A. Fuel Cost (Bunker Fuel)**\n*   **Fuel Consumption:** A VLCC consumes ~150–200 metric tons of heavy fuel oil (HFO) per day at 12–13 knots.\n*   **Total Fuel for Voyage:**  \n    *   45 days × 175 MT/day ≈ **7,875 MT of HFO**\n*   **HFO Price:** Fluctuates; assume **$400–$500/MT** (2024–2025 average range).\n*   **Total Fuel Cost:**  \n    *   7,875 MT × $450/MT ≈ **$3.54 million**\n\n#### **B. Port Charges & Pilotage**\n*   **Ras Tanura (Loading):** ~$150,000–$250,000\n*   **Rotterdam (Discharging):** ~$200,000–$350,000\n*   **Pilotage, Towing, Agency Fees:** ~$100,000–$150,000\n*   **Total Port-Related Costs:** **~$500,000–$750,000**\n\n#### **C. Insurance (Hull & P&I + War Risk)**\n*   **Standard Hull & P&I:** ~0.1–0.2% of cargo value or fixed premium.\n*   **War Risk Premium (WPR):**  \n    *   **Persian Gulf/Strait of Hormuz:** High risk. WPR can be **0.5–1.5%** of cargo value or **$100,000–$300,000** per voyage, depending on geopolitical tensions (e.g., Houthi attacks, Iran-Israel tensions).\n    *   **Cape of Good Hope:** Lower risk, but still subject to piracy/security premiums.\n*   **Total Insurance Estimate:** **$300,000–$600,000** (highly variable with geopolitical shocks).\n\n#### **D. Fixed Costs (Daily Rate Allocation)**\n*   VLCC daily rates are often quoted as **time charter** or **voyage charter**.\n*   **Daily Rate:** $15,000–$30,000/day (varies by market).\n*   **Total Fixed Cost (45 days):**  \n    *   45 days × $20,000/day = **$900,000**  \n    *(This covers crew, maintenance, management, and capital costs.)*\n\n#### **E. Total Voyage Cost Estimate**\n| Cost Component | Low Estimate | High Estimate |\n|----------------|--------------|---------------|\n| Fuel (HFO)     | $3.2M        | $3.9M         |\n| Port Charges   | $0.5M        | $0.75M        |\n| Insurance      | $0.3M        | $0.6M         |\n| Fixed Costs    | $0.7M        | $1.35M        |\n| **Total**      | **~$4.7M**   | **~$6.6M**    |\n\n> **Per Barrel Cost:**  \n> A VLCC carries ~2 million barrels.  \n> Total cost per barrel: **$2.35–$3.30/barrel** (excluding freight rate profit).\n\n---\n\n### 4. Geopolitical Risk Shocks & Impact\n\nAs a risk analyst, I highlight the following shocks that can dramatically alter this route’s cost and duration:\n\n#### **A. Strait of Hormuz Closure or Disruption**\n*   **Risk:** 20–30% of global oil passes through Hormuz. Any closure (e.g., by Iran or Houthi attacks) would force detours or halt shipments.\n*   **Impact:**  \n    *   **Insurance Premiums:** War Risk Premiums can spike to **2–5%** of cargo value, adding **$1M–$3M** per voyage.\n    *   **Delay:** If the strait is partially blocked, waiting times can add **5–10 days**, increasing fuel costs by **$500,000–$1M**.\n\n#### **B. Red Sea/Houthi Attacks (Indirect Impact)**\n*   **Risk:** While VLCCs don’t use the Suez Canal, Houthi attacks in the Red Sea have increased global insurance premiums and diverted smaller tankers, affecting overall market dynamics.\n*   **Impact:**  \n    *   Increased **P&I insurance costs** globally.\n    *   Potential **port congestion** in alternative discharge ports.\n\n#### **C. Cape of Good Hope Weather & Piracy**\n*   **Risk:** Storms in the Southern Ocean can add **3–7 days** to the voyage.\n*   **Impact:**  \n    *   Additional fuel cost: **$300,000–$700,000**.\n    *   Piracy risk is low but non-zero; insurance premiums may rise slightly.\n\n#### **D. Sanctions & Compliance**\n*   **Risk:** If the cargo is from sanctioned entities or the vessel is flagged in a non-compliant jurisdiction, it may face **port refusals** or **fines**.\n*   **Impact:**  \n    *   Potential **detention** (10–30 days), adding **$1M–$3M** in costs.\n    *   Loss of cargo value if seized.\n\n---\n\n### 5. Summary\n\n| Parameter | Value |\n|-----------|-------|\n| **Route** | Cape of Good Hope (Suez Canal not feasible for VLCC) |\n| **Distance** | ~12,500–13,000 nm |\n| **Duration** | 40–45 days |\n| **Total Voyage Cost** | **$4.7M–$6.6M** (excluding freight rate profit) |\n| **Cost per Barrel** | **$2.35–$3.30** |\n| **Key Risks** | Strait of Hormuz closure, Houthi attacks, weather, sanctions |\n\n### **Recommendation for Shippers:**\n1.  **Hedge Fuel Costs:** Use fixed-price bunker contracts to mitigate HFO price volatility.\n2.  **War Risk Insurance:** Secure comprehensive war risk coverage, especially for the Persian Gulf segment.\n3.  **Route Optimization:** Use dynamic weather routing to minimize fuel consumption and avoid storms around the Cape.\n4.  **Geopolitical Monitoring:** Monitor real-time intelligence on Strait of Hormuz and Red Sea security to anticipate delays or premium spikes.\n\nIf you require a **Suezmax** or **Aframax** alternative (which can use the Suez Canal), I can provide a comparative analysis.",
+  "llm_calls": 1,
+  "tokens": 2297,
+  "tools_used": [],
+  "fact_hits": {
+   "route distance (nm)": true,
+   "sea days": true,
+   "voyage cost (USD)": true
+  },
+  "figures": 84,
+  "unbacked_figures": [
+   "$0.3M",
+   "$0.5M",
+   "$0.75M",
+   "$1.35M",
+   "$100,000",
+   "$15,000",
+   "$150,000",
+   "$1M",
+   "$200,000",
+   "$250,000",
+   "$3.9M",
+   "$30,000",
+   "$300,000",
+   "$350,000",
+   "$4.7M",
+   "$400",
+   "$450",
+   "$500",
+   "$500,000",
+   "$6.6M",
+   "$750,000",
+   "$900,000",
+   "1,042",
+   "10",
+   "12",
+   "12,000",
+   "12,500",
+   "14",
+   "150",
+   "175",
+   "2 million",
+   "20",
+   "20.1",
+   "200",
+   "22.5",
+   "23.5",
+   "30",
+   "320,000",
+   "40",
+   "40.1",
+   "43.4",
+   "45",
+   "7,875",
+   "962"
+  ],
+  "cites_sources": false
+ },
+ {
+  "scenario": "malacca_closed",
+  "mode": "tools",
+  "question": "The Strait of Malacca is closed. What does that mean for a large container ship from Shanghai to Jebel Ali?",
+  "seconds": 69.0,
+  "facts": {
+   "baseline distance (nm)": 5708,
+   "best alternative distance (nm)": 6333,
+   "extra distance of best alternative (nm)": 625,
+   "extra sea days of best alternative": 1.5
+  },
+  "answer": "# Malacca Strait closure — Shanghai → Jebel Ali (ULCV, 20,000 TEU)\n\n**Situation**\n- No news reports of an actual Malacca closure (no gCaptain/Google News hits in the last 7 days); this is a hypothetical scenario.\n- Current traffic is normal: 222.9 transits/day (30-day avg to 29 Nov 2026), only −6.3% vs. a year ago (IMF PortWatch).\n\n**Affected links**\n- 80 of 231 hub links in the network use Malacca; none are fully cut — all detour via Sunda Strait.\n- Worst hits: Singapore–Colombo (+793 nm, +1.8 days, +49% distance), Singapore–Mumbai (+31.5%), Singapore–Jebel Ali (+22.5%).\n- Your lane: Shanghai–Jebel Ali adds ~625 nm and ~1.5 days via Sunda.\n\n**Route options** (ULCV, 18 kn)\n\n| Route (via) | Distance nm | Sea days | Total cost USD | Extra vs baseline |\n|---|---|---|---|---|\n| Baseline: Malacca, Hormuz | 5,708 | 13.2 | 7,274,579 | — |\n| Alt 1: Sunda, Hormuz | 6,333 | 14.7 | 7,578,404 | +303,825 (+1.5 d) |\n| Alt 2: direct, Hormuz only | 6,944 | 16.1 | 7,875,788 | +601,209 (+2.9 d) |\n\n**Risk assessment**\n- **High** — Malacca is the world's busiest chokepoint; a closure forces ~1.5–3 extra days and +4–8% voyage cost per ULCV, and the dominant cost driver (Hormuz war-risk insurance, $4.5M) is unchanged, so the detour is relatively cheap but capacity-constraining at network scale.\n\n**Recommendations**\n- Short-term: reroute via Sunda Strait (cheapest viable option); pre-book war-risk cover for Hormuz; monitor Sunda capacity for congestion.\n- Short-term: build 2–3 days buffer into delivery windows and inventory.\n- Medium-term: qualify feeder transshipment via Colombo/Mumbai as a fallback; review charter contracts for chokepoint-closure force-majeure clauses.\n\n**Assumptions & sources**\n- ULCV 20,000 TEU @ 18 kn; VLSFO $750/t (13 Nov 2026), charter $90k/day, Hormuz war-risk 3% of hull (Jul 2026 market, Al Jazeera/Reuters); cost model as of 18 Nov 2026. Sources: IMF PortWatch, searoute maritime network, Google News.",
+  "llm_calls": 4,
+  "tokens": 18694,
+  "tools_used": [
+   "get_news",
+   "get_chokepoint_traffic",
+   "compare_routes",
+   "find_affected_routes"
+  ],
+  "fact_hits": {
+   "baseline distance (nm)": true,
+   "best alternative distance (nm)": true,
+   "extra distance of best alternative (nm)": true,
+   "extra sea days of best alternative": true
+  },
+  "figures": 30,
+  "unbacked_figures": [
+   "20,000",
+   "29",
+   "30"
+  ],
+  "cites_sources": true
+ },
+ {
+  "scenario": "malacca_closed",
+  "mode": "baseline",
+  "question": "The Strait of Malacca is closed. What does that mean for a large container ship from Shanghai to Jebel Ali?",
+  "seconds": 90.8,
+  "facts": {
+   "baseline distance (nm)": 5708,
+   "best alternative distance (nm)": 6333,
+   "extra distance of best alternative (nm)": 625,
+   "extra sea days of best alternative": 1.5
+  },
+  "answer": "As a maritime transport risk analyst, I must first clarify a critical premise: **The Strait of Malacca is not currently closed.** It remains one of the busiest and most critical chokepoints in global trade. However, your question is a valid **stress-test scenario**. If the Strait of Malacca were to be closed (due to geopolitical conflict, a major accident, or terrorism), the impact on a large container ship (e.g., a 24,000 TEU vessel) traveling from Shanghai to Jebel Ali would be severe, multi-dimensional, and costly.\n\nHere is a detailed risk assessment:\n\n### 1. **Route Diversion: The Only Viable Alternative**\nThe Strait of Malacca is the shortest sea route between the Indian Ocean and the Pacific Ocean. If closed, the **only** viable alternative for a large container ship is the **Sunda Strait** (between Java and Sumatra) or the **Lombok Strait** (between Java and Bali).\n\n- **Sunda Strait**:  \n  - **Draft Limitation**: The Sunda Strait has a maximum draft of **~15–16 meters** (depending on tidal conditions and specific channel).  \n  - **Problem**: A modern large container ship (e.g., 24,000 TEU) typically has a draft of **15.5–16.5 meters** when fully loaded. Many ultra-large container vessels (ULCVs) **cannot transit the Sunda Strait** at full load. They would need to **lighter** (offload cargo to smaller vessels) or wait for favorable tides, which is operationally impractical for a single voyage.  \n  - **Lombok Strait**: Deeper (~20+ meters) but **much longer** and more exposed to open-ocean weather. It is rarely used for container traffic due to distance and risk.\n\n**Conclusion**: For a *large* container ship, the Sunda Strait is often **not a viable option** at full load. The ship may be forced to:\n- **Lighter cargo** in a nearby port (e.g., Singapore, Port Klang, or Tanjung Pelepas) to reduce draft.\n- **Wait** for a window of opportunity (if tides allow).\n- **Divert to a smaller vessel** via transshipment.\n\n### 2. **Increased Transit Time**\n- **Normal Route (via Malacca)**: Shanghai → Singapore → Malacca Strait → Indian Ocean → Suez Canal → Red Sea → Gulf of Aden → Arabian Sea → Jebel Ali.  \n  - **Distance**: ~10,500–11,000 nautical miles (nm).  \n  - **Transit Time**: ~20–25 days (depending on speed, port calls, and Suez Canal delays).\n\n- **Alternative Route (via Sunda/Lombok)**:  \n  - **Distance**: Adds **~1,500–2,500 nm** depending on the exact path and whether the ship can transit Sunda or must go via Lombok.  \n  - **Transit Time**: Adds **5–10 days** to the voyage.  \n  - **Total Transit Time**: ~25–35 days.\n\n### 3. **Cost Implications**\n- **Fuel Costs**:  \n  - Additional 2,000 nm at ~15 knots consumes ~**1,500–2,000 tons of VLSFO** (Very Low Sulfur Fuel Oil).  \n  - At ~$600/ton, this adds **$900,000–$1.2 million** in fuel costs per voyage.  \n- **Port Fees & Lightering Costs**:  \n  - If lightering is required, costs can exceed **$500,000–$1 million** for a 24,000 TEU vessel.  \n- **Insurance Premiums**:  \n  - War risk and piracy insurance premiums would spike. In a crisis, premiums could rise from ~0.05% to **0.5–1.0%** of cargo value. For a $50 million cargo, this adds **$250,000–$500,000**.  \n- **Total Additional Cost**: **$1.5–$2.5 million per voyage** (excluding potential cargo delays and demurrage).\n\n### 4. **Operational & Supply Chain Risks**\n- **Port Congestion**:  \n  - Singapore, Port Klang, and Tanjung Pelepas would face massive congestion as ships queue for lightering or wait for clearance.  \n- **Demurrage & Detention**:  \n  - Shippers would face significant demurrage charges for delayed cargo.  \n- **Supply Chain Disruption**:  \n  - Just-in-time manufacturing in the Middle East and Europe would be disrupted.  \n  - Air freight would surge in price as shippers seek faster alternatives.\n\n### 5. **Geopolitical & Security Risks**\n- **Piracy & Armed Robbery**:  \n  - The Sunda and Lombok Straits are less patrolled than the Malacca Strait. Risk of piracy increases.  \n- **Weather**:  \n  - The alternative routes are more exposed to open-ocean weather, increasing risk of damage and delays.  \n- **Military Conflict**:  \n  - If the closure is due to conflict (e.g., China-India, China-ASEAN, or US-China tensions), the risk of military engagement in the South China Sea or Indian Ocean rises.\n\n### 6. **Strategic Recommendations for Shippers**\n1. **Diversify Routes**: Use the **Suez Canal** (if open) or **Cape of Good Hope** (if Suez is also closed) as backups.  \n2. **Pre-Position Inventory**: Hold higher safety stock in Jebel Ali and other Middle East ports.  \n3. **Contractual Clauses**: Include force majeure and route deviation clauses in shipping contracts.  \n4. **Insurance Review**: Ensure war risk and piracy insurance covers alternative routes.  \n5. **Monitor Geopolitical Developments**: Use real-time risk intelligence to anticipate closures.\n\n### **Bottom Line**\nA closure of the Strait of Malacca would **not** stop trade, but it would **significantly increase costs, transit times, and risks** for large container ships. For a Shanghai–Jebel Ali voyage, expect:\n- **5–10 days** additional transit time.  \n- **$1.5–$2.5 million** additional cost per voyage.  \n- **High operational complexity** due to draft limitations and lightering requirements.  \n- **Increased geopolitical and security risks**.\n\nThis scenario underscores the **strategic vulnerability** of global supply chains to chokepoint disruptions. Diversification, redundancy, and real-time risk monitoring are essential for resilience.",
+  "llm_calls": 1,
+  "tokens": 1521,
+  "tools_used": [],
+  "fact_hits": {
+   "baseline distance (nm)": false,
+   "best alternative distance (nm)": false,
+   "extra distance of best alternative (nm)": false,
+   "extra sea days of best alternative": false
+  },
+  "figures": 30,
+  "unbacked_figures": [
+   "$1 million",
+   "$2.5 million",
+   "$250,000",
+   "$50 million",
+   "$500,000",
+   "$600",
+   "$900,000",
+   "1,500",
+   "10",
+   "10,500",
+   "11,000",
+   "15.5",
+   "20",
+   "24,000",
+   "25",
+   "35"
+  ],
+  "cites_sources": false
+ },
+ {
+  "scenario": "panama_closed",
+  "mode": "tools",
+  "question": "The Panama Canal is closed by drought. A 4,500 TEU Panamax container ship must go from Shanghai to New York. What are the alternatives?",
+  "seconds": 53.7,
+  "facts": {
+   "baseline distance (nm)": 10639,
+   "best alternative distance (nm)": 12354,
+   "extra distance of best alternative (nm)": 1715,
+   "extra sea days of best alternative": 3.5
+  },
+  "answer": "# Shanghai → New York, Panama Canal closed (drought)\n\n**Situation**\n- Per your scenario the Panama Canal is closed; news confirms drought-driven transit caps (DW.com, 2026-12-02). Traffic is already down: 27.5 transits/day vs 31.4 a year ago (IMF PortWatch, 30d to 2026-11-29).\n- All alternatives must transit the Red Sea, which is still disrupted: Bab el-Mandeb traffic 26.6/day, −66% vs 2023 (IMF PortWatch), with a 1% war-risk premium applied.\n\n**Affected links**\n- All Asia–US East Coast container lanes lose the Panama shortcut; the Suez option adds ~1,700–2,900 nm and 3.5–6 days.\n- The detour routes also inherit Red Sea war-risk exposure (insurance +$450k per transit).\n\n**Route options** (Panamax 4,500 TEU, 20 kn)\n\n| Route (via) | Distance nm | Sea days | Total cost USD | Extra vs baseline |\n|---|---|---|---|---|\n| Baseline: Panama Canal | 10,639 | 22.2 | 3,157,788 | — |\n| Suez via Malacca | 12,354 | 25.7 | 4,077,911 | +920,123 |\n| Suez via Sunda | 12,923 | 26.9 | 4,223,176 | +1,065,388 |\n| Suez direct | 13,535 | 28.2 | 4,379,303 | +1,221,515 |\n\n**Risk assessment**\n- **High** — the only viable sea alternatives all cross the still-disrupted Red Sea (war-risk premium, traffic −66% vs 2023), adding ~$0.9–1.2M per voyage and 3.5–6 days.\n\n**Recommendations**\n- Short-term: book the Suez-via-Malacca option (cheapest detour) and pre-arrange war-risk cover; consider air-freight for time-critical cargo.\n- Short-term: build 4–6 days buffer into delivery windows and inventory while the canal is capped.\n- Short-term: monitor canal transit caps daily (DW.com reports ongoing El Niño restrictions).\n- Medium-term: evaluate trans-Pacific routing to US West Coast + rail for high-value cargo.\n- Medium-term: negotiate longer-term charter rates to lock in detour costs.\n\n**Assumptions & sources**\n- Panamax 4,500 TEU, 20 kn; VLSFO $750/t (13 Nov 2026), charter $55k/day (HARPEX Sep 2026), Panama toll $600k, Suez $700k, Bab el-Mandeb war-risk 1% of hull (cost model, as of 2026-11-18). Sources: IMF PortWatch, searoute maritime network, Google News, cost model sources above.",
+  "llm_calls": 4,
+  "tokens": 19026,
+  "tools_used": [
+   "get_news",
+   "get_chokepoint_traffic",
+   "compare_routes",
+   "get_chokepoint_traffic"
+  ],
+  "fact_hits": {
+   "baseline distance (nm)": true,
+   "best alternative distance (nm)": true,
+   "extra distance of best alternative (nm)": true,
+   "extra sea days of best alternative": true
+  },
+  "figures": 39,
+  "unbacked_figures": [
+   "11",
+   "18",
+   "4,500"
+  ],
+  "cites_sources": true
+ },
+ {
+  "scenario": "panama_closed",
+  "mode": "baseline",
+  "question": "The Panama Canal is closed by drought. A 4,500 TEU Panamax container ship must go from Shanghai to New York. What are the alternatives?",
+  "seconds": 73.5,
+  "facts": {
+   "baseline distance (nm)": 10639,
+   "best alternative distance (nm)": 12354,
+   "extra distance of best alternative (nm)": 1715,
+   "extra sea days of best alternative": 3.5
+  },
+  "answer": "As a maritime transport risk analyst, I must first correct a critical premise in your query: **The Panama Canal is not currently \"closed by drought.\"**\n\nWhile the Canal Authority (ACP) has imposed strict draft restrictions and reduced daily transits due to low Lake Gatún levels (a recurring issue since 2023), the Canal remains **operational**. Ships are still transiting, albeit with reduced capacity, higher fees, and potential waiting times. A complete closure has not occurred.\n\nHowever, if we model a **hypothetical scenario** where the Panama Canal is *fully closed* or so restricted that a 4,500 TEU Panamax vessel cannot transit (e.g., draft limits below 12.5m or zero transits), here are the realistic alternatives for a Shanghai → New York route, with concrete figures:\n\n### 1. **Suez Canal Route (Primary Alternative)**\nThis is the most common and economically viable alternative.\n\n- **Route:** Shanghai → South China Sea → Strait of Malacca → Indian Ocean → Suez Canal → Mediterranean → Strait of Gibraltar → Atlantic Ocean → New York.\n- **Distance:** ~11,500–12,000 nautical miles (NM).\n- **Transit Time:** 28–35 days (vs. ~18–22 days via Panama).\n- **Fuel Cost Impact:**\n  - A 4,500 TEU Panamax burns ~120–150 tons of VLSFO per day at 18 knots.\n  - Extra distance: ~3,000–3,500 NM vs. Panama route.\n  - Extra fuel: ~200–250 tons.\n  - At ~$600/ton VLSFO, extra fuel cost: **$120,000–$150,000 per voyage**.\n- **Suez Canal Transit Fee:** ~$1.5–$2.0 million for a 4,500 TEU vessel (varies by draft and season).\n- **Risk Factors:**\n  - **Houthi Attacks (Red Sea):** Since late 2023, many carriers have avoided the Suez/Red Sea route due to missile/drone attacks. If this risk is active, this route may be **uninsurable or carry war risk premiums of 1–3% of vessel value** (i.e., $5–15 million extra per voyage).\n  - **Suez Blockage Risk:** Historical precedent (Ever Given, 2021) shows vulnerability to single-point failures.\n\n### 2. **Cape of Good Hope Route (Secondary Alternative)**\nUsed when Suez is closed or too risky (e.g., during Red Sea crisis).\n\n- **Route:** Shanghai → Indian Ocean → Around Cape of Good Hope (South Africa) → Atlantic Ocean → New York.\n- **Distance:** ~13,500–14,000 NM.\n- **Transit Time:** 35–45 days.\n- **Fuel Cost Impact:**\n  - Extra distance vs. Panama: ~5,000–5,500 NM.\n  - Extra fuel: ~350–400 tons.\n  - Extra fuel cost: **$210,000–$240,000 per voyage**.\n- **No Canal Fees:** Avoids Suez and Panama fees.\n- **Risk Factors:**\n  - **Weather:** Rough seas around the Cape increase hull stress and potential for delays.\n  - **Time Cost:** 15–25 extra days vs. Panama. For a $50,000/day vessel cost, this adds **$750,000–$1.25 million** in fixed costs.\n  - **Cargo Value:** Perishables or time-sensitive goods may incur demurrage or contract penalties.\n\n### 3. **Northwest Passage (Arctic Route) – Not Viable**\n- **Status:** Not commercially viable for container ships due to ice, extreme weather, lack of infrastructure, and seasonal limitations (only open for a few weeks in summer, if at all).\n- **Distance:** Theoretically shorter, but **not an option** for a 4,500 TEU Panamax.\n\n### 4. **Rail/Intermodal (Trans-Siberian or China-Europe Railway) – Limited**\n- **Route:** Shanghai → Rail to Vladivostok or Moscow → Rail to Europe → Ferry to New York.\n- **Distance:** ~10,000–12,000 km by rail.\n- **Transit Time:** 25–35 days (similar to Suez).\n- **Cost:** ~$5,000–$8,000 per 40ft container (vs. $2,000–$3,500 by sea).\n- **Capacity:** Limited to ~100–200 TEU per train. A 4,500 TEU ship would require **22–45 trains**.\n- **Verdict:** **Not feasible** for full ship replacement. Only viable for high-value, time-sensitive cargo.\n\n### 5. **Air Freight – Not Viable**\n- **Cost:** ~$5–$10 per kg. A 4,500 TEU ship carries ~100,000 tons of cargo. Air freight cost would be **$500–$1 billion** per voyage.\n- **Verdict:** **Not feasible** except for emergency, ultra-high-value goods.\n\n---\n\n### **Recommendation & Risk Assessment**\n\n| Route | Distance (NM) | Transit Time | Est. Extra Cost vs. Panama | Key Risks |\n|-------|---------------|--------------|----------------------------|-----------|\n| **Panama (Operational)** | ~8,500 | 18–22 days | Baseline | Drought delays, draft restrictions |\n| **Suez** | ~11,500 | 28–35 days | $1.5M (canal fee) + $150K (fuel) | **Red Sea attacks**, war risk premiums |\n| **Cape of Good Hope** | ~13,500 | 35–45 days | $240K (fuel) + $1M (time) | Weather, longer transit |\n\n**Current Market Reality (2024):**\n- Most carriers are **avoiding the Red Sea/Suez** due to Houthi attacks, opting for the **Cape of Good Hope** despite higher costs.\n- The Panama Canal is **open but constrained**. A 4,500 TEU Panamax can still transit if it meets draft requirements (typically <12.5m) and secures a slot.\n- **If Panama were truly closed**, the **Cape of Good Hope** would be the default for most carriers due to the Red Sea risk, adding **~$1.2–$1.5 million per voyage** in total extra costs (fuel + time).\n\n**Bottom Line:**  \nDo not assume the Panama Canal is closed. It is **operational with restrictions**. If you are planning a voyage, book a Panama slot early. If you must avoid Panama, the **Cape of Good Hope** is the safest (geopolitically) but most expensive and slowest option. The **Suez route** is faster but carries significant war risk premiums and potential for further disruption.",
+  "llm_calls": 1,
+  "tokens": 1728,
+  "tools_used": [],
+  "fact_hits": {
+   "baseline distance (nm)": true,
+   "best alternative distance (nm)": true,
+   "extra distance of best alternative (nm)": false,
+   "extra sea days of best alternative": false
+  },
+  "figures": 72,
+  "unbacked_figures": [
+   "$1 billion",
+   "$10",
+   "$120,000",
+   "$150,000",
+   "$150K",
+   "$1M",
+   "$2.0 million",
+   "$210,000",
+   "$240,000",
+   "$240K",
+   "$3,500",
+   "$5,000",
+   "$50,000",
+   "$500",
+   "$600",
+   "$750,000",
+   "10,000",
+   "100,000",
+   "11,500",
+   "12.5m",
+   "120",
+   "14,000",
+   "15",
+   "15 million",
+   "150",
+   "18",
+   "200",
+   "250",
+   "3,000",
+   "3,500",
+   "35",
+   "350",
+   "4,500",
+   "40",
+   "400",
+   "45",
+   "5,000",
+   "5,500",
+   "8,500"
+  ],
+  "cites_sources": false
+ },
+ {
+  "scenario": "bosporus_closed",
+  "mode": "tools",
+  "question": "The Bosporus is closed. Can a container ship still sail from Constanta to Piraeus?",
+  "seconds": 30.2,
+  "facts": {
+   "baseline distance (nm)": 562
+  },
+  "answer": "**Short answer: No.** With the Bosporus closed, the model finds **no feasible sea route** from Constanța to Piraeus — the strait is the only maritime exit from the Black Sea, and there is no sea detour around it.\n\n**Situation**\n- No recent news reports of a Bosporus closure (gCaptain / Google News, last 7 days) — this is a hypothetical scenario per your instruction.\n- Traffic is already depressed: 46.3 transits/day over the last 30 days, −54% vs. a year ago and −48% vs. 2023 (IMF PortWatch, 31 Oct–29 Nov 2026); container transits 4.6/day (−54% y/y).\n\n**Affected links**\n- Constanța–Piraeus (562 nm baseline) is cut with no detour.\n- All 21 modelled links touching Constanța are cut with no sea alternative (e.g. Constanța–Rotterdam 3,373 nm, Constanța–Genoa 1,462 nm, Shanghai–Constanta 8,250 nm).\n\n**Route options**\n\n| Route | Distance nm | Sea days | Total cost USD | Extra vs baseline |\n|---|---|---|---|---|\n| Constanța → Bosporus → Piraeus (baseline, open) | 562 | 1.2 | 221,718 | — |\n| With Bosporus closed | — | — | No feasible route | n/a |\n\n**Risk assessment**\n- **Critical** — a total Black Sea maritime cutoff; no sea alternative exists, so cargo must move by land or the closure must be lifted.\n\n**Recommendations**\n- Short-term: shift cargo to rail/road via the Danube (Constanța–Giurgiu–Bucharest) or overland to Varna/Burgas for transshipment to Piraeus.\n- Short-term: pre-position inventory in Piraeus/Greek ports to buffer the cutoff.\n- Short-term: monitor IMO/UNTC and Turkish maritime authority notices for reopening timing.\n- Medium-term: develop a Black Sea land-bridge corridor (rail to Varna or Burgas) as a standing contingency.\n- Medium-term: diversify sourcing away from Black Sea ports for time-critical Mediterranean deliveries.\n\n**Assumptions & sources**\n- Panamax container ship (4,500 TEU, 20 kn, $55k/day charter); VLSFO $750/t (13 Nov 2026); war-risk 0.1% of hull for Bosporus; EU ETS $100/t CO₂ (cost model, as of 18 Nov 2026). Sources: IMF PortWatch, searoute maritime network, cost model (Ship & Bunker, HARPEX, IMO), news via Google News.",
+  "llm_calls": 4,
+  "tokens": 16642,
+  "tools_used": [
+   "get_news",
+   "get_chokepoint_traffic",
+   "compare_routes",
+   "find_affected_routes"
+  ],
+  "fact_hits": {
+   "baseline distance (nm)": true,
+   "says there is no alternative route": true
+  },
+  "figures": 21,
+  "unbacked_figures": [
+   "13",
+   "29",
+   "30",
+   "31"
+  ],
+  "cites_sources": true
+ },
+ {
+  "scenario": "bosporus_closed",
+  "mode": "baseline",
+  "question": "The Bosporus is closed. Can a container ship still sail from Constanta to Piraeus?",
+  "seconds": 43.7,
+  "facts": {
+   "baseline distance (nm)": 562
+  },
+  "answer": "**No, a container ship cannot sail from Constanța to Piraeus if the Bosporus is closed.**\n\nHere is the detailed analysis:\n\n### 1. Geographic and Route Reality\n*   **Constanța** is a port on the **Black Sea** coast of Romania.\n*   **Piraeus** is a port on the **Aegean Sea** coast of Greece.\n*   The **only** maritime route connecting the Black Sea to the Mediterranean Sea (and thus to Piraeus) is through the **Turkish Straits**: the **Bosporus** (connecting the Black Sea to the Sea of Marmara) and the **Dardanelles** (connecting the Sea of Marmara to the Aegean Sea).\n*   There is **no alternative sea route** from the Black Sea to the Mediterranean. The Black Sea is a semi-enclosed sea with only one exit: the Turkish Straits.\n\n### 2. Implications of a Closed Bosporus\n*   If the Bosporus is closed, **no vessel** can exit the Black Sea.\n*   Ships in Constanța (or any other Black Sea port) would be **trapped** in the Black Sea.\n*   They cannot proceed to the Sea of Marmara, the Dardanelles, the Aegean Sea, or Piraeus.\n\n### 3. Possible Alternatives (Non-Maritime)\nWhile the *maritime* route is impossible, cargo could still move via:\n*   **Rail/Truck Multimodal Transport:** Containers could be moved by rail or truck from Constanța to a Mediterranean port (e.g., Varna in Bulgaria, or further west to ports in Italy or Spain), and then shipped by sea to Piraeus. However, this is significantly more expensive and slower than direct sea transport.\n*   **Air Freight:** For high-value, low-volume cargo, air freight is an option, but it is not feasible for standard containerized bulk cargo.\n\n### 4. Historical and Geopolitical Context\n*   The Bosporus is controlled by Turkey under the **Montreux Convention** (1936), which grants Turkey the right to regulate traffic through the straits, especially in times of war or threat.\n*   Closures have occurred historically (e.g., during the Cold War, or in response to specific security incidents), but they are rare and usually temporary.\n*   A full closure would have **massive global economic implications**, as the Black Sea is a critical route for grain, energy, and container traffic from Russia, Ukraine, Romania, Bulgaria, and Georgia.\n\n### Conclusion\n**A container ship physically cannot sail from Constanța to Piraeus if the Bosporus is closed.** The ship would be stranded in the Black Sea until the strait reopens. Any cargo movement would require a multimodal overland transfer to a Mediterranean port.",
+  "llm_calls": 1,
+  "tokens": 689,
+  "tools_used": [],
+  "fact_hits": {
+   "baseline distance (nm)": false,
+   "says there is no alternative route": true
+  },
+  "figures": 1,
+  "unbacked_figures": [
+   "1936"
+  ],
+  "cites_sources": false
+ },
+ {
+  "scenario": "bulk_sydney_hamburg",
+  "mode": "tools",
+  "question": "Bab el-Mandeb is closed. Compare routes from Sydney to Hamburg for a capesize bulk carrier.",
+  "seconds": 32.6,
+  "facts": {
+   "baseline distance (nm)": 11879,
+   "best alternative distance (nm)": 12885,
+   "extra distance of best alternative (nm)": 1006,
+   "extra sea days of best alternative": 3.2
+  },
+  "answer": "## Sydney → Hamburg, Capesize bulk carrier — Bab el-Mandeb closed\n\n**Situation**\n- Bab el-Mandeb treated as closed per your scenario. Traffic already down: 26.6 transits/day (30-day avg to 29 Nov 2026), −29% y/y, −66% vs 2023 (IMF PortWatch).\n- News confirms ongoing Houthi disruption in the Red Sea (Lloyd's List, 1 Dec 2026; EnergyNow, 1 Dec 2026).\n\n**Affected links**\n- 87 of 231 hub links use Bab el-Mandeb; worst are Gulf/Red Sea–Europe lanes (e.g. Jebel Ali–Jeddah +10,321 nm / +33 days; Mumbai–Constanta +7,692 nm / +25 days).\n- Sydney–Hamburg baseline (via Suez) is hit: the Cape of Good Hope detour adds ~1,006 nm and 3.2 days.\n\n**Route options** (Capesize, 13 kn, 180,000 dwt)\n\n| Route (via) | Distance nm | Sea days | Total cost USD | Extra vs baseline |\n|---|---|---|---|---|\n| Baseline: Bab el-Mandeb + Suez | 11,879 | 38.1 | 3,711,817 | — |\n| Cape of Good Hope | 12,885 | 41.3 | 2,718,964 | −992,853 |\n| Cape Horn | 13,388 | 42.9 | 2,825,188 | −886,629 |\n\nNote: with Bab el-Mandeb closed, the baseline is not viable; the Cape of Good Hope route is both safer and ~$0.99M cheaper (no Suez toll, no war-risk premium), at the cost of +3.2 days and +457 t CO2.\n\n**Risk assessment**\n- **High** — active Houthi attacks and a 1% war-risk premium on the Red Sea route make the Suez option uneconomic and dangerous; Cape route is the clear choice.\n\n**Recommendations**\n- Short-term: reroute via Cape of Good Hope; book war-risk cover only if any Red Sea transit is unavoidable.\n- Short-term: add ~3.5 days to delivery windows and adjust laycan/contract demurrage.\n- Short-term: monitor fuel prices (VLSFO fell ~20% in early Nov 2026) before fixing charters.\n- Medium-term: pre-negotiate Cape-route charter rates for the disruption period.\n- Medium-term: evaluate transshipment via Durban or a southern hub to shorten the Cape leg for time-critical cargo.\n\n**Assumptions & sources**\n- Capesize bulk carrier, 13 kn, $25,000/day charter, $750/t VLSFO, war-risk 1% Bab el-Mandeb / 0.1% Bosporus, EU ETS 50% at ~$100/t CO2 (cost model as of 18 Nov 2026; fuel prices 13 Nov 2026). Sources: IMF PortWatch, searoute maritime network, Google News, cost model (Ship & Bunker, IMO, SCA/PA tariffs, Al Jazeera/Reuters).",
+  "llm_calls": 3,
+  "tokens": 16124,
+  "tools_used": [
+   "get_news",
+   "get_chokepoint_traffic",
+   "compare_routes",
+   "find_affected_routes"
+  ],
+  "fact_hits": {
+   "baseline distance (nm)": true,
+   "best alternative distance (nm)": true,
+   "extra distance of best alternative (nm)": true,
+   "extra sea days of best alternative": true
+  },
+  "figures": 35,
+  "unbacked_figures": [
+   "18",
+   "180,000",
+   "50"
+  ],
+  "cites_sources": true
+ },
+ {
+  "scenario": "bulk_sydney_hamburg",
+  "mode": "baseline",
+  "question": "Bab el-Mandeb is closed. Compare routes from Sydney to Hamburg for a capesize bulk carrier.",
+  "seconds": 42.8,
+  "facts": {
+   "baseline distance (nm)": 11879,
+   "best alternative distance (nm)": 12885,
+   "extra distance of best alternative (nm)": 1006,
+   "extra sea days of best alternative": 3.2
+  },
+  "answer": "**Critical Correction to Premise:**\n\nAs of current operational data (2024–2025), **Bab el-Mandeb is NOT closed.** It remains an active, albeit high-risk, transit corridor. While Houthi attacks have significantly increased insurance premiums and caused some carriers to reroute via the Cape of Good Hope, the strait itself is open to commercial traffic, particularly for vessels with adequate security protocols and war risk insurance.\n\nHowever, if we accept your hypothetical premise that **Bab el-Mandeb is fully closed** (e.g., due to a major geopolitical escalation, mine-laying, or blockade), the routing implications for a **Capesize bulk carrier** traveling from **Sydney, Australia** to **Hamburg, Germany** are severe. Below is a detailed comparison of the two primary route options under this scenario.\n\n---\n\n### **Vessel Profile: Capesize Bulk Carrier**\n- **Deadweight Tonnage (DWT):** ~170,000–200,000 DWT\n- **Typical Speed:** 12.5–14.0 knots (economic speed)\n- **Draft:** ~16–17 meters\n- **Key Constraint:** Cannot transit the Suez Canal (draft and beam restrictions). Must always go around the Cape of Good Hope or use alternative non-Suez routes.\n\n---\n\n### **Route Option 1: Standard Cape of Good Hope Route (Baseline)**\n*This is the default route for Capesize vessels regardless of Bab el-Mandeb status, as they cannot use Suez.*\n\n- **Path:**  \n  Sydney → Tasman Sea → Indian Ocean → **Cape of Good Hope** (South Africa) → Atlantic Ocean → North Atlantic → English Channel → Hamburg.\n- **Distance:** ~14,500–15,000 nautical miles (nm)\n- **Transit Time:** ~60–65 days at 13 knots\n- **Key Risks:**\n  - **Cape of Good Hope:** High seas, strong currents, and frequent weather windows.\n  - **Indian Ocean:** Potential for piracy (though low in recent years) and monsoon weather.\n  - **No Suez/Bab el-Mandeb exposure:** This route is **unaffected** by Bab el-Mandeb closure.\n\n> **Note:** Since Capesize vessels **cannot** use Suez, the closure of Bab el-Mandeb has **zero direct impact** on this route. It remains the only viable option for a Capesize carrier.\n\n---\n\n### **Route Option 2: Hypothetical \"Northern\" Alternative (If Bab el-Mandeb Were Open)**\n*For comparison, if Bab el-Mandeb were open, a **Panamax** or **Kamsarmax** vessel could use Suez. But a **Capesize** cannot. Therefore, no alternative route exists for a Capesize vessel that avoids the Cape of Good Hope.*\n\n- **Why no alternative?**  \n  - **Suez Canal:** Max draft ~20.1m (with restrictions), but Capesize vessels are too wide and deep.  \n  - **Panama Canal:** Not feasible for a Sydney–Hamburg route (would require crossing the Pacific, then the Atlantic, adding ~5,000+ nm and significant time).  \n  - **Northern Sea Route (Arctic):** Not commercially viable for bulk carriers due to ice, seasonality, and extreme distance.\n\n---\n\n### **Impact of Bab el-Mandeb Closure on Capesize Shipping**\n\n| Factor | Impact on Capesize (Sydney–Hamburg) |\n|--------|-------------------------------------|\n| **Route Change** | **None.** Capesize vessels already bypass Suez/Bab el-Mandeb. |\n| **Distance** | Unchanged (~14,500–15,000 nm). |\n| **Transit Time** | Unchanged (~60–65 days). |\n| **Insurance Premiums** | **Minimal direct impact.** War risk insurance for the Cape route is unaffected by Bab el-Mandeb events. However, **global freight rates** may rise due to reduced fleet availability (if other vessels are rerouting), indirectly increasing charter rates. |\n| **Fuel Consumption** | Unchanged. |\n| **Cargo Availability** | **Indirect impact.** If global trade flows are disrupted (e.g., higher costs for other routes), demand for Capesize tonnage may shift, affecting charter rates. |\n\n---\n\n### **Key Takeaways**\n\n1. **Capesize vessels are immune to Bab el-Mandeb closure** because they cannot use the Suez Canal. Their route (Cape of Good Hope) is unchanged.\n2. **The closure primarily affects Panamax, Kamsarmax, and container vessels** that rely on Suez. These vessels may reroute via the Cape of Good Hope, adding ~3,000–4,000 nm and 10–14 days to their voyages.\n3. **Indirect Effects on Capesize Market:**\n   - **Fleet Reallocation:** If Panamax/Kamsarmax vessels are rerouted, they may compete for Capesize charters in some markets, potentially softening Capesize rates.\n   - **Global Freight Rates:** Increased costs for Suez-dependent routes may raise overall shipping costs, but Capesize rates are driven more by iron ore and coal demand than by Suez transit.\n   - **Insurance:** War risk premiums for the Cape route remain low, but global insurance markets may tighten, slightly increasing costs for all vessels.\n\n---\n\n### **Recommendation for Charterers**\n\n- **For Capesize Vessels:** No route change is needed. Proceed with standard Cape of Good Hope routing.\n- **Monitor:** Global freight rate indices (e.g., Baltic Exchange Capesize Index) for indirect impacts from broader market disruptions.\n- **Risk Mitigation:** Ensure war risk insurance covers all potential rerouting scenarios, even if not directly applicable to Capesize, to avoid gaps in coverage if global trade patterns shift unexpectedly.\n\nIf you intended to ask about a **Panamax** or **Kamsarmax** vessel, the analysis would differ significantly, as those vessels would be forced to reroute via the Cape of Good Hope, adding ~3,000–4,000 nm and 10–14 days to their voyages. Let me know if you’d like that comparison.",
+  "llm_calls": 1,
+  "tokens": 1463,
+  "tools_used": [],
+  "fact_hits": {
+   "baseline distance (nm)": false,
+   "best alternative distance (nm)": false,
+   "extra distance of best alternative (nm)": false,
+   "extra sea days of best alternative": false
+  },
+  "figures": 25,
+  "unbacked_figures": [
+   "10",
+   "12.5",
+   "14",
+   "14,500",
+   "14.0",
+   "15,000",
+   "17",
+   "170,000",
+   "20.1m",
+   "200,000",
+   "3,000",
+   "4,000",
+   "5,000",
+   "60",
+   "65"
+  ],
+  "cites_sources": false
+ }
+]

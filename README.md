@@ -31,6 +31,22 @@ echo "SJTU_API_KEY=sk-..." > .env             # never commit this
 .venv/bin/python chat_cli.py --no-tools -m qwen     # baseline: plain LLM, no tools
 ```
 
+## Tests and evaluation
+
+```bash
+.venv/bin/python -m unittest discover -s tests -t .  # unit + UI tests, no LLM (~2.5 min)
+.venv/bin/python -m eval.baseline_eval               # agent vs. plain LLM, uses the API (~25 min)
+```
+
+- `tests/test_tools.py`: name resolution, cost model, `compare_routes` (typical, edge and bad
+  inputs), `find_affected_routes` for every chokepoint, PortWatch and news (skipped offline).
+- `tests/test_ui.py`: both Streamlit pages rendered headless with real tool results in every shape
+  (several routes, one route, no feasible route), Clear map, chat history, error states, voice audio.
+- `eval/baseline_eval.py`: 10 scenarios answered by the agent and by the same LLM without tools.
+  Reference facts come from the tools (routing, cost model, PortWatch); scored on facts stated
+  correctly, figures no tool output backs, cited sources, time and LLM calls. Results land in
+  `eval/results/` as JSON and a Markdown table.
+
 ## Project layout
 
 ```
@@ -50,7 +66,8 @@ data/cost_assumptions.json  Fuel price, canal tolls, war-risk premiums, EU ETS, 
                        logic; the agent uses core/costs.py, core/ships.py and core/ports.py)
 
 agent/core.py          Agent loop, system prompt, task understanding, report format
-agent/tools.py         Tools: live PortWatch traffic, news, route + cost comparison, affected links
+agent/tools.py         Tools: live PortWatch traffic, news, route + cost comparison, affected links,
+                       port disruptions (PortWatch port calls, disruption events, alternative ports)
 agent/network.py       Agent routing on searoute: port table, PortWatch -> passage map
 chat_cli.py            Terminal chat for quick testing
 ```
@@ -79,6 +96,10 @@ chat_cli.py            Terminal chat for quick testing
 - LLM API: `https://models.sjtu.edu.cn/api/v1`, models `qwen` (default, fastest),
   `deepseek-chat`, `deepseek-reasoner`. Limit 10 requests/min; one agent turn uses about 3-5 requests (capped at 5).
 - PortWatch responses are cached for 6 h in `.cache/`.
+- Voice input: the mic button in the chat records in the browser; `ui/speech.py` transcribes it
+  locally with Whisper (`faster-whisper`, model "small", ~460 MB, downloaded from Hugging Face on
+  first start, then offline). Browsers only allow the mic on `localhost` or HTTPS. Without
+  `faster-whisper` installed the mic button is simply hidden.
 - News comes from Google News RSS search (no key): gCaptain for maritime trade press
   (`site:gcaptain.com`) plus general news. Cached for 30 min in `.cache/`.
 - Cost figures are planning assumptions in `data/ships.json` and

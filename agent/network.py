@@ -68,6 +68,10 @@ PASSAGE_TO_CHOKEPOINT = {p: name for name, (p, _) in CHOKEPOINTS.items()}
 # Always avoided: the Northwest Passage is ice-bound for normal shipping.
 ALWAYS_RESTRICTED = ("northwest",)
 
+# Passages that aren't PortWatch chokepoints (so they can't be blocked or priced) but should be
+# named on a route; otherwise a voyage around South America would read as "open sea".
+LANDMARKS = {"chili": "Cape Horn"}
+
 ALIASES = {
     "la": "Los Angeles", "long beach": "Los Angeles", "ny": "New York", "nyc": "New York",
     "dubai": "Jebel Ali", "yantian": "Shenzhen", "hk": "Hong Kong", "istanbul": "Bosporus Strait",
@@ -112,6 +116,8 @@ def _world_ports():
 def resolve_port(name):
     """A main hub name, or a world port label "Name, Country (LOCODE)".
     Accepts a port name, "Name, Country", a label, or a UN/LOCODE."""
+    if not str(name or "").strip():  # "" would prefix-match the first port in the list
+        return None
     r = resolve(name)
     if r in PORTS:
         return r
@@ -227,6 +233,7 @@ def route(origin, destination, blocked=()):
     return {
         "distance_nm": length,
         "chokepoints": chokes,
+        "landmarks": [LANDMARKS[p] for p in passages if p in LANDMARKS],
         "path": [origin, *chokes, destination],
         "geometry": {"type": "LineString", "coordinates": [list(c) for c in coords]},
     }
