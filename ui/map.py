@@ -23,8 +23,12 @@ PIN_SVG = ('<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="
 WORLD_SHIFTS = (-360, 0, 360)  # draw on every world copy so panning across the dateline is seamless
 
 
-def _latlon(feature, shift=0):
-    return [(lat, lon + shift) for lon, lat in feature["geometry"]["coordinates"]]
+def _latlon(feature):
+    return [(lat, lon) for lon, lat in feature["geometry"]["coordinates"]]
+
+
+def _shifted(pts, shift):
+    return [(lat, lon + shift) for lat, lon in pts]
 
 
 def _route_tooltip(i, p):
@@ -37,13 +41,13 @@ def _route_tooltip(i, p):
 def _draw_routes(m, features, rec):
     # baseline at the bottom, then the alternatives, the recommended one on top
     order = sorted(range(len(features)), key=lambda i: (i == rec, features[i]["properties"]["role"] != "baseline"))
-    for shift in WORLD_SHIFTS:
-        for i in order:
-            _draw_route(m, i, features[i], rec, shift)
+    for i in order:
+        for shift in WORLD_SHIFTS:
+            _draw_route(m, i, features[i]["properties"], _shifted(_latlon(features[i]), shift), rec)
 
 
-def _draw_route(m, i, feature, rec, shift):
-    p, pts, color = feature["properties"], _latlon(feature, shift), ui.route_color(i, feature["properties"])
+def _draw_route(m, i, p, pts, rec):
+    color = ui.route_color(i, p)
     if p["role"] == "baseline":
         folium.PolyLine(pts, color=color, weight=2, opacity=0.85, dash_array="6 7",
                         tooltip=_route_tooltip(i, p)).add_to(m)
@@ -124,7 +128,7 @@ def route_map(routes: dict) -> folium.Map:
     rec = ui.recommended_index(features, scenario) if features else None
 
     m = folium.Map(location=[22, 40], zoom_start=2, min_zoom=2, tiles=None,
-                   world_copy_jump=True, control_scale=True, prefer_canvas=True)
+                   world_copy_jump=True, control_scale=True)
     # Esri Dark Gray: free and keyless (CARTO's Dark Matter now needs an API key)
     folium.TileLayer(ESRI_DARK, attr="Tiles &copy; Esri", name="Dark gray (Esri)", max_zoom=16).add_to(m)
     folium.TileLayer(ESRI_LIGHT, attr="Tiles &copy; Esri", name="Light gray (Esri)", max_zoom=16,
