@@ -114,11 +114,21 @@ chokepoints (once `fix/taiwan-strait-gate` is merged). Build the fixed network
 in one place and use it from both.
 
 ### 3.2 Different chokepoint sets
-`core/` has 10 (including Bosporus and a custom Taiwan Strait), the agent has 10
-(including Bering, with no Taiwan), and PortWatch has 28. The agent can't block
-Taiwan, Dover, Lombok, etc. Its names also differ from `core/`'s ("Bab el-Mandeb
+`core/` has 10 (including Bosporus and a custom Taiwan Strait), the agent has 12
+(including Bering and the gated Korea and Tsugaru straits, with no Taiwan), and
+PortWatch has 28. The agent can't block Taiwan, Dover, Lombok, etc. The agent's
+gates (`GATES` in `agent/network.py`) and `core/`'s gate for Taiwan should end up
+in the same registry. Its names also differ from `core/`'s ("Bab el-Mandeb
 Strait" vs "Bab-el-Mandeb (Red Sea / Yemen)"). Key a single registry by PortWatch
 ID, with an optional `searoute` passage and an optional gate.
+
+### 3.2a Kanmon Strait has no size limit
+With the Korea Strait closed, ships between the East China Sea and the Sea of Japan
+can still go through the Kanmon Strait and Japan's Seto Inland Sea. For example,
+Shanghai - Busan becomes 840 nm instead of 458, for any ship. Kanmon is narrow and
+shallow, so a large container ship or tanker would really have to go round via
+Tsugaru (or the Pacific). Tag Kanmon as a passage with a draft / size limit in
+`data/chokepoints.json`, so `costs.too_big_for` keeps large ships out.
 
 ### 3.3 Ports
 - The ports are `searoute`'s bundled list, with no depth or size limits, so a VLCC
