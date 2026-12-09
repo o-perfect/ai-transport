@@ -89,7 +89,9 @@ chat_cli.py            Terminal chat for quick testing
   left out because they are equal on every route between the same two ports.
 - The agent routes on the same `searoute` network. Its chokepoints are the IMF PortWatch
   chokepoints that have a searoute passage (Suez, Panama, Bosporus, Bab el-Mandeb,
-  Malacca, Hormuz, Cape of Good Hope, Gibraltar, Sunda, Bering). Others (e.g. Taiwan,
+  Malacca, Hormuz, Cape of Good Hope, Gibraltar, Sunda, Bering), plus the Korea and
+  Tsugaru straits, which are blocked with a gate: a line across the strait, so every
+  network edge crossing it is closed (`GATES` in `agent/network.py`). Others (e.g. Taiwan,
   Dover) can't be blocked by the agent and come back as `unrecognised_blocked`.
   Alternatives are found by re-routing with each passage the route uses blocked.
 - LLM API: `https://models.sjtu.edu.cn/api/v1`, models `qwen` (default, fastest),

@@ -47,10 +47,11 @@ PORTS = {
     "Los Angeles": [-118.3, 33.7],
 }
 
-# PortWatch chokepoint name -> (searoute passage, [lon, lat]). PortWatch
-# chokepoints without a searoute passage (Taiwan, Dover, Lombok, ...) can't be
-# blocked on this network and are left out. searoute's "chili" passage is the
-# Cape Horn / Drake Passage route, not the Magellan Strait, so it isn't mapped.
+# PortWatch chokepoint name -> (searoute passage, [lon, lat]). The passage is
+# searoute's own tag, or a gate from GATES below. PortWatch chokepoints with
+# neither (Taiwan, Dover, Lombok, ...) can't be blocked on this network and are
+# left out. searoute's "chili" passage is the Cape Horn / Drake Passage route,
+# not the Magellan Strait, so it isn't mapped.
 CHOKEPOINTS = {
     "Suez Canal": ("suez", [32.35, 30.6]),
     "Panama Canal": ("panama", [-79.7, 9.1]),
@@ -62,8 +63,25 @@ CHOKEPOINTS = {
     "Gibraltar Strait": ("gibraltar", [-5.6, 35.95]),
     "Sunda Strait": ("sunda", [105.8, -6.0]),
     "Bering Strait": ("bering", [-169.0, 65.8]),
+    "Korea Strait": ("korea", [129.45, 34.0]),
+    "Tsugaru Strait": ("tsugaru", [140.5, 41.45]),
 }
 PASSAGE_TO_CHOKEPOINT = {p: name for name, (p, _) in CHOKEPOINTS.items()}
+
+# Straits searoute has no passage for: a gate is a line across the strait, [lon, lat]
+# points with both ends (and any middle point) on land. Every network edge crossing it
+# gets the gate's tag, so closing the strait is an ordinary searoute restriction, and
+# ports along the strait stay reachable from one side or the other.
+GATES = {
+    # Gimhae, just west of Busan -> Tsushima (north tip, south end) -> Kyushu near Karatsu:
+    # cuts both the western channel (Korea - Tsushima) and the eastern one (Tsushima - Iki -
+    # Kyushu). Busan is on the Sea of Japan side, Masan / Geoje on the East China Sea side.
+    # The Kanmon Strait (Kyushu - Honshu, into the Seto Inland Sea) is a separate passage
+    # and stays open.
+    "korea": [[128.85, 35.15], [129.4, 34.6], [129.3, 34.25], [129.95, 33.45]],
+    # Cape Tappi (Honshu) -> Hokkaido, across the western narrows.
+    "tsugaru": [[140.42, 41.15], [140.3, 41.6]],
+}
 
 # Always avoided: the Northwest Passage is ice-bound for normal shipping.
 ALWAYS_RESTRICTED = ("northwest",)
@@ -79,6 +97,7 @@ ALIASES = {
     "bab el-mandeb": "Bab el-Mandeb Strait", "bab al-mandab": "Bab el-Mandeb Strait",
     "red sea": "Bab el-Mandeb Strait", "malacca": "Malacca Strait", "bosphorus": "Bosporus Strait",
     "gibraltar": "Gibraltar Strait", "good hope": "Cape of Good Hope", "cape": "Cape of Good Hope",
+    "tsushima": "Korea Strait", "tsushima strait": "Korea Strait",
 }
 
 
@@ -164,15 +183,36 @@ def port_country(port):
     return ""
 
 
+def _segments_cross(p1, p2, q1, q2):
+    """True if segment p1-p2 properly crosses segment q1-q2 (plane geometry on lon/lat)."""
+    def side(a, b, c):
+        return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+    return (side(q1, q2, p1) * side(q1, q2, p2) < 0) and (side(p1, p2, q1) * side(p1, p2, q2) < 0)
+
+
+def _gate_crossed(p, q):
+    """The tag of the gate that the leg p-q crosses, or None. searoute's coordinates can run
+    past +-180 on a Pacific route, so longitudes are wrapped first; a leg that spans the
+    dateline is never near a gate."""
+    p, q = [((p[0] + 180) % 360) - 180, p[1]], [((q[0] + 180) % 360) - 180, q[1]]
+    if abs(p[0] - q[0]) > 180:
+        return None
+    for tag, line in GATES.items():
+        if any(_segments_cross(p, q, a, b) for a, b in zip(line, line[1:])):
+            return tag
+    return None
+
+
 @lru_cache(maxsize=1)
 def _network():
-    """searoute's network with two fixes so blocked passages really are blocked:
+    """searoute's network with fixes so blocked passages really are blocked:
     - Edge data is stored per direction and searoute tags passages on one
       direction only, so its two-way search could still cross a "blocked"
       passage the other way. Tags are copied to both directions.
     - Its "south_africa" passage is a few edges the graph can go around at 40S,
       so every edge crossing 20E south of Cape Agulhas (34.8S) is tagged too:
       any route around Africa has to cross there.
+    - Every edge crossing a gate line (GATES) gets that gate's tag.
     """
     M = copy.deepcopy(setup_M())
     tags = {}
@@ -184,6 +224,9 @@ def _network():
         (x1, y1), (x2, y2) = u, v
         if min(x1, x2) <= 20 <= max(x1, x2) and abs(x1 - x2) < 180 and max(y1, y2) < -34:
             tags[frozenset((u, v))] = "south_africa"
+        gate = _gate_crossed(u, v)
+        if gate:
+            tags[frozenset((u, v))] = gate
     for pair, passage in tags.items():
         u, v = tuple(pair)
         for a, b in ((u, v), (v, u)):
@@ -205,7 +248,9 @@ def _searoute(origin, destination, restrictions):
     if not length or math.isinf(length) or any("No path" in str(w.message) for w in caught):
         return None
     coords = tuple(tuple(c) for c in feat.geometry["coordinates"])
-    return length, coords, tuple(feat.properties.get("traversed_passages") or ())
+    # searoute only reports its own passage names, so gate crossings are read off the path
+    gates = {g for p, q in zip(coords, coords[1:]) if (g := _gate_crossed(p, q))}
+    return length, coords, (*(feat.properties.get("traversed_passages") or ()), *sorted(gates))
 
 
 def _order_along(names, coords):
