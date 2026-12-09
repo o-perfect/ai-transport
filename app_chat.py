@@ -57,7 +57,9 @@ def render_charts(tools):
             if len(ya) == len(df):
                 df["same days, year before"] = ya
             st.markdown(f"**{r['chokepoint']}: daily transits** ({r['window']})")
-            st.line_chart(df.set_index("date"))
+            st.line_chart(df.set_index("date"), x_label="Date", y_label="Vessel transits per day")
+            st.caption("Ships passing the chokepoint each day (IMF PortWatch), compared with the same "
+                       "days one year earlier. A gap below last year's line means traffic has dropped.")
         elif e["name"] == "assess_chokepoint_risk" and r.get("_series"):
             for a in r.get("assessments", []):
                 s = r["_series"].get(a.get("chokepoint"))
@@ -67,7 +69,7 @@ def render_charts(tools):
                             f"{a['weeks_in_state']} wk in state) · weekly transits/day vs normal")
                 df = pd.DataFrame({"week": pd.to_datetime(s["week"]), "transits/day": s["total_per_day"],
                                    "normal for the season": s["expected_per_day"]})
-                st.line_chart(df.set_index("week"))
+                st.line_chart(df.set_index("week"), x_label="Week", y_label="Vessel transits per day")
         elif e["name"] == "compare_routes" and isinstance(r.get("alternatives"), list):
             rows = [("Baseline: " + " / ".join(r["baseline_route"]["chokepoints"]), r["baseline_route"])]
             rows += [("Alt: " + " / ".join(a["chokepoints"]), a) for a in r["alternatives"]]
@@ -76,12 +78,34 @@ def render_charts(tools):
                                for name, x in rows])
             st.markdown(f"**{r['origin']} → {r['destination']}**, blocked: {', '.join(r['blocked']) or 'none'}")
             st.dataframe(df, hide_index=True)
-            st.bar_chart(df.set_index("route")[["fuel_usd", "charter_time_usd", "canal_tolls_usd",
-                                                "war_risk_insurance_usd", "eu_ets_usd"]], horizontal=True)
+            parts = {"fuel_usd": "Fuel", "charter_time_usd": "Charter time", "canal_tolls_usd": "Canal tolls",
+                     "war_risk_insurance_usd": "War-risk insurance", "eu_ets_usd": "EU ETS (CO2)"}
+            st.bar_chart(df.set_index("route")[list(parts)].rename(columns=parts), horizontal=True,
+                         x_label="Route", y_label="Voyage cost (USD)")
+            st.caption("Total cost of one voyage per route, split into its parts. Longer bar = more "
+                       "expensive route.")
         elif e["name"] == "find_affected_routes" and r.get("affected"):
             df = pd.DataFrame(r.get("_all_affected", r["affected"]))
             st.markdown(f"**Links through {r['chokepoint']}**: {r['links_affected']} of {r['links_total']}")
             st.dataframe(df, hide_index=True)
+        elif e["name"] == "assess_port_disruption" and "_series" in r:
+            s = r["_series"]
+            df = pd.DataFrame({"date": pd.to_datetime(s["date"]), "port calls/day": s["portcalls"]})
+            ya = s.get("year_ago_portcalls") or []
+            if len(ya) == len(df):
+                df["same days, year before"] = ya
+            st.markdown(f"**{r['portwatch_port']}: daily port calls** ({r['status']})")
+            st.line_chart(df.set_index("date"), x_label="Date", y_label="Port calls per day")
+            st.caption("Ships calling at the port each day (IMF PortWatch), compared with the same days "
+                       "one year earlier. A drop below last year's line signals a disruption.")
+            if r.get("alternative_ports"):
+                st.dataframe(pd.DataFrame([{
+                    "alternative port": a["port"], "km away": a["distance_from_disrupted_port_km"],
+                    "vessels/year": a["vessel_count_per_year"],
+                    **({"extra nm": a["voyage_from_trade_partner"]["extra_vs_disrupted_port"]["distance_nm"],
+                        "extra cost USD": a["voyage_from_trade_partner"]["extra_vs_disrupted_port"]["cost_usd"]}
+                       if a.get("voyage_from_trade_partner") else {}),
+                } for a in r["alternative_ports"]]), hide_index=True)
         elif e["name"] == "get_news" and r.get("_items"):
             st.markdown(f"**News: {r['query']}** (last {r['days']} days)")
             st.dataframe(pd.DataFrame(r["_items"]), hide_index=True)

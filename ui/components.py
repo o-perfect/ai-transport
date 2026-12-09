@@ -110,7 +110,7 @@ def _short(name: str) -> str:
 
 
 def route_name(props: dict) -> str:
-    chokes = props.get("chokepoints") or []
+    chokes = [*(props.get("chokepoints") or []), *(props.get("other_passages") or [])]
     return "Open sea" if not chokes else "via " + " → ".join(_short(c) for c in chokes)  # in passing order
 
 
@@ -153,6 +153,41 @@ def header(busy: bool):
     {pill}
   </div>
 </div>""")
+
+
+INTRO_STEPS = [
+    ("1", "Describe the disruption",
+     "Type or speak it in the chat, e.g. a closed canal, a strait under attack or a port strike, "
+     "with the trade lane you care about."),
+    ("2", "The agent gathers evidence",
+     "It reads live vessel traffic from IMF PortWatch and recent news to see what is really "
+     "happening at the chokepoints and ports."),
+    ("3", "It reroutes and prices every option",
+     "Alternative sea routes on the searoute network, priced by a fixed cost model: fuel, charter "
+     "time, canal tolls, war-risk insurance and EU ETS."),
+    ("4", "You get a plan",
+     "Routes on the map with cost cards below, and in the chat a report with a risk rating, "
+     "recommendations and the sources used."),
+]
+
+
+def intro_lead():
+    st.html("""
+<div class="cra-intro-lead">
+  <span class="cra-eyebrow">How it works</span>
+  <p>An AI agent for <b>geopolitical shocks to shipping corridors</b>. It assesses the risk of a
+    disruption and builds a contingency plan from live data, never from guesses: every number
+    comes from a tool.</p>
+</div>""")
+
+
+def intro_steps():
+    steps = "".join(f"""
+  <div class="cra-step">
+    <div class="num">{n}</div>
+    <div><b>{title}</b><p>{text}</p></div>
+  </div>""" for n, title, text in INTRO_STEPS)
+    st.html(f'<div class="cra-steps">{steps}</div>')
 
 
 def chat_title():

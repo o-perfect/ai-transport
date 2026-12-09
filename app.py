@@ -20,6 +20,14 @@ CHAT_MESSAGES_HEIGHT = MAP_HEIGHT - 152  # chat card (title + messages + input) 
 st.set_page_config(page_title="Corridor Risk Agent", page_icon="🛰️", layout="wide")
 ui.inject_css()
 ui.header(busy=st.session_state.get(AGENT_BUSY, False))
+if not st.session_state.get("intro_hidden"):
+    with st.container(key="intro"):  # "How it works" card until the user closes it
+        with st.container(horizontal=True, vertical_alignment="top"):
+            ui.intro_lead()
+            if st.button("Got it", icon=":material/close:", key="intro_close", width="content"):
+                st.session_state["intro_hidden"] = True
+                st.rerun()
+        ui.intro_steps()
 
 left, right = st.columns([3, 2], gap="medium")
 with right:
@@ -30,13 +38,12 @@ with left:
     with st.container(key="map_card"):
         st_folium(route_map(routes), height=MAP_HEIGHT, use_container_width=True, returned_objects=[])
     if features:
-        c1, c2 = st.columns([5, 1], vertical_alignment="center")
-        with c1:
+        with st.container(horizontal=True, vertical_alignment="center", key="results_head"):
             ui.results_title(features)
-        if c2.button("Clear map", icon=":material/layers_clear:", width="stretch",
-                     disabled=st.session_state.get(AGENT_BUSY, False)):
-            del st.session_state[AGENT_ROUTES]
-            st.rerun()
+            if st.button("Clear map", icon=":material/layers_clear:", width="content",
+                         disabled=st.session_state.get(AGENT_BUSY, False)):
+                del st.session_state[AGENT_ROUTES]
+                st.rerun()
         ui.kpi_strip(features, scenario)
         ui.route_cards(features, scenario)
         with st.expander("Table view"):

@@ -111,6 +111,8 @@ def voyage_cost(distance_nm: float, chokepoints: list[str], ship: ShipType,
     a = load_assumptions()
     speed = speed_knots or ship.service_speed_kn
     fuel_price = fuel_price_usd_per_t or a["fuel_price_usd_per_t"]
+    if speed <= 0 or fuel_price <= 0:
+        raise ValueError(f"speed and fuel price must be positive (got {speed}, {fuel_price})")
 
     # time and fuel
     sea_days = distance_nm / (speed * 24)

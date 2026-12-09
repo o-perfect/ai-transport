@@ -59,6 +59,10 @@ the tool suggests (or 'Name, Country' / UN/LOCODE) and say which port you used. 
 supported, say so.
 - For a route question, call compare_routes even if a chokepoint closure is only implied (e.g. \
 "the Red Sea is too dangerous"): its routes are drawn on the user's map.
+- For a disruption at a port (closure, strike, congestion, storm), call assess_port_disruption for that port, \
+with trade_partner set to the other end of the voyage when there is one: it gives live port calls, recorded \
+disruption events and alternative ports with voyage costs. Then call compare_routes from the trade partner to \
+the best alternative port so it is drawn on the map.
 - Pick the vessel_type that fits the cargo (containers, dry bulk, crude oil, LNG). If the user doesn't say, \
 use the default and say which ship you assumed. All costs come from the tool's cost model; cite its key \
 assumptions (fuel price, charter rate, war-risk premium) and their date from the tool result.
