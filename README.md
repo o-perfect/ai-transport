@@ -80,7 +80,6 @@ chat_cli.py            Terminal chat for quick testing
   network edges crossing that line, so ports along the strait stay reachable.
   One without a gate blocks every edge inside its radius, which also cuts off
   any port inside that circle.
-- Tests: `python -m unittest discover -s tests -t .`
 - Ship size limits apply automatically. For example, a VLCC is too deep for
   Suez and a 400 m container ship is too long for Panama.
 - Costs are hard-coded in `core/costs.py`; the LLM never calculates them. Per voyage:

@@ -10,34 +10,31 @@ Concretely, this means: when a chokepoint like Suez, Bab-el-Mandeb, or Hormuz cl
 risky, figure out which trade lanes are hit, what the rerouting costs in distance/time/money,
 and recommend mitigations.
 
-## Two halves of the app
+## The app
 
-1. **Route map** (`app.py`, `core/`) — deterministic routing/costing engine. Plans a sea route
-   between two ports on the real `searoute` network, lets you flip chokepoints open/closed, and
-   computes the detour's distance, time, fuel/toll/insurance cost, and a risk score. No LLM
-   involved; works without an API key.
-2. **Agent chat** (`app_chat.py`, `agent/`, `chat_cli.py`) — an LLM tool-calling agent (via the
-   SJTU OpenAI-compatible endpoint) that answers free-form questions by calling tools: live
-   PortWatch traffic data, route/cost comparison, and affected-trade-lane analysis. Designed so
-   every quantitative claim in its answer traces back to a tool call, not model invention.
+One Streamlit page (`app.py`), natural-language input only:
 
-`streamlit_app.py` is the combined entry point (sidebar to switch between the two pages).
+- **Chat** (right, `app_chat.py`; also `chat_cli.py`): an LLM tool-calling agent (SJTU
+  OpenAI-compatible endpoint) that calls tools for live PortWatch traffic, news, route + cost
+  comparison, affected trade lanes and port disruptions. Every quantitative claim must trace back
+  to a tool call, not model invention.
+- **Map** (left, `ui/map.py`) and route cards below it (`ui/components.py`): draw the routes and
+  chokepoint scenario from the agent's latest `compare_routes` call. Chat and map meet in
+  `st.session_state` (keys in `shared_state.py`). There is no manual route planner any more.
 
 ## Key modules
 
 | File | Role |
 |---|---|
-| `core/ports.py` | ~3,900 world ports (bundled with `searoute`) |
-| `core/ships.py` | Ship types/attributes, `ShipType.to_features()` for ML |
-| `core/chokepoints.py` | Chokepoint registry — open/close, risk, custom chokepoints; backed by `data/chokepoints.json` |
-| `core/routing.py` | Sea routing on the `searoute` network, avoiding closed chokepoints |
-| `core/costs.py` | Fuel, time, tolls, war-risk insurance, risk score |
 | `agent/core.py` | Agent loop (`run_agent`), system prompt, final-report format, tool dispatch |
-| `agent/tools.py` | Tool implementations + OpenAI function schemas the agent can call |
-| `agent/network.py` | Coarse sea-lane graph + Dijkstra — flagged in README as "to be replaced/merged with the route planner" |
-
-The two cost models (map's `data/ships.json`/`data/chokepoints.json` vs. agent's
-`agent/tools.py::VESSELS`) are intentionally separate for now — not yet unified.
+| `agent/tools.py` | Tool implementations + OpenAI function schemas |
+| `agent/network.py` | Agent routing on the `searoute` network, port table, PortWatch → passage map |
+| `core/costs.py` | The one voyage cost model (fuel, charter time, tolls, war risk, EU ETS) |
+| `core/ships.py`, `core/ports.py` | Ship types (`data/ships.json`); ~3,900 world ports from `searoute` |
+| `core/chokepoints.py`, `core/routing.py` | The earlier route planner's registry and routing; not used by the app now, kept with tests (custom chokepoints with a `gate` line) |
+| `data/` | `ships.json`, `chokepoints.json` (size limits, state), `cost_assumptions.json` (with sources and dates) |
+| `ui/` | `styles.css`, `components.py`, `map.py`, `speech.py` (local Whisper voice input) |
+| `tests/`, `eval/` | Unit + headless UI tests; agent-vs-plain-LLM baseline experiment |
 
 ## Running it
 
@@ -45,28 +42,21 @@ The two cost models (map's `data/ships.json`/`data/chokepoints.json` vs. agent's
 python -m venv .venv
 .venv\Scripts\activate
 pip install -r requirements.txt
-echo "SJTU_API_KEY=sk-..." > .env       # only needed for chat; never commit this
+echo "SJTU_API_KEY=sk-..." > .env       # never commit this
 
-streamlit run streamlit_app.py          # full app
-streamlit run app.py                    # map only, no API key needed
+streamlit run app.py                    # map + agent chat
 streamlit run app_chat.py               # chat only
 python chat_cli.py                      # terminal chat
 python chat_cli.py --no-tools -m qwen   # baseline comparison: plain LLM, no tools
-```
-
-Flipping a chokepoint:
-```bash
-python -m core.chokepoints close hormuz "Tanker seizures"
-python -m core.chokepoints open hormuz
+python -m unittest discover -s tests -t .   # tests, no LLM (pytest isn't installed)
 ```
 
 ## Things to know before touching code
 
-- Agent endpoint is `https://models.sjtu.edu.cn/api/v1`, rate-limited to 10 req/min; a single
-  agent turn burns ~2-4 requests. Keep that in mind when testing changes to `agent/core.py`.
-- PortWatch tool responses are cached 6h in `.cache/`.
-- `MAX_STEPS = 8` caps the agent's tool-calling loop (`agent/core.py`).
-- The agent's system prompt explicitly forbids inventing traffic/distance/cost/CO2 numbers —
-  they must come from a tool result. Preserve this constraint in any prompt edits.
-- `node_modules/`, `package.json`, `package-lock.json` at the repo root are stray (this is a
-  Python/Streamlit project) — likely accidental `npm init`, not part of the actual app.
+- Agent endpoint is `https://models.sjtu.edu.cn/api/v1`, rate-limited to 10 req/min; one agent
+  turn uses about 3-5 requests. Keep that in mind when testing changes to `agent/core.py`.
+- `MAX_STEPS = 5` caps the agent's tool-calling loop (`agent/core.py`).
+- PortWatch responses are cached 6 h and news 30 min in `.cache/`.
+- The agent's system prompt forbids inventing traffic/distance/cost/CO2 numbers; they must come
+  from a tool result. Preserve this constraint in any prompt edits.
+- Known bugs and hardcoded values are listed in `TODO.md`.
