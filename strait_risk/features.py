@@ -55,8 +55,10 @@ def daily(df):
     out = pd.DataFrame(index=df.index)
     for col in ("n_total", "n_container", "n_tanker"):
         y = np.log(df[col].to_numpy(float) + 0.5)
-        out[col] = y - expected(df.index, y, calm)
-        out[col + "_expected"] = np.exp(expected(df.index, y, calm)) - 0.5
+        fit = expected(df.index, y, calm)
+        out[col] = y - fit
+        # Undo the +0.5 offset; near-empty straits (Bering in winter) would go below zero.
+        out[col + "_expected"] = np.maximum(np.exp(fit) - 0.5, 0.0)
     n = df["n_total"].to_numpy(float)
     size = np.where(n > 0, np.log((df["capacity"].to_numpy(float) + 1) / np.maximum(n, 1)), np.nan)
     out["size_expected"] = expected(df.index, size, calm)

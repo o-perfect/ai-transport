@@ -64,24 +64,49 @@ def resolve(name):
 _session = requests.Session()
 
 
+def _download(portid):
+    """All daily rows for one chokepoint. Raises on any PortWatch error instead of
+    returning a short or empty history."""
+    rows, offset = [], 0
+    while True:
+        r = _session.get(URL, params={
+            "f": "json", "where": f"portid='{portid}'", "outFields": ",".join(FIELDS),
+            "orderByFields": "date ASC", "resultOffset": offset,
+            "resultRecordCount": 2000, "returnGeometry": "false"}, timeout=60)
+        r.raise_for_status()
+        j = r.json()
+        # ArcGIS reports query errors as HTTP 200 with an "error" body.
+        if "error" in j:
+            raise RuntimeError(f"PortWatch error for {portid}: {j['error']}")
+        batch = [f["attributes"] for f in j.get("features", [])]
+        rows += batch
+        # The server may cap a page below resultRecordCount; it says when more remain.
+        if not batch or not j.get("exceededTransferLimit"):
+            break
+        offset += len(batch)
+    if not rows:
+        raise RuntimeError(f"PortWatch returned no rows for {portid}")
+    return pd.DataFrame(rows)
+
+
 def load(portid, max_age_hours=24):
-    """Daily rows for one chokepoint since 2019, indexed by a complete daily calendar."""
+    """Daily rows for one chokepoint since 2019, indexed by a complete daily calendar.
+
+    Re-downloads when the cache is older than max_age_hours. If that fails and an
+    older cache exists, uses it (data_through shows how old it is)."""
     CACHE.mkdir(parents=True, exist_ok=True)
     path = CACHE / f"{portid}.csv"
     if not path.exists() or time.time() - path.stat().st_mtime > max_age_hours * 3600:
-        rows, offset = [], 0
-        while True:
-            r = _session.get(URL, params={
-                "f": "json", "where": f"portid='{portid}'", "outFields": ",".join(FIELDS),
-                "orderByFields": "date ASC", "resultOffset": offset,
-                "resultRecordCount": 2000, "returnGeometry": "false"}, timeout=60)
-            r.raise_for_status()
-            batch = [f["attributes"] for f in r.json().get("features", [])]
-            rows += batch
-            if len(batch) < 2000:
-                break
-            offset += len(batch)
-        pd.DataFrame(rows).to_csv(path, index=False)
+        try:
+            fresh = _download(portid)
+        except (requests.RequestException, ValueError, RuntimeError):
+            if not path.exists():
+                raise
+        else:
+            # Write then rename, so an interrupted write never leaves a bad cache file.
+            tmp = path.with_suffix(".tmp")
+            fresh.to_csv(tmp, index=False)
+            tmp.replace(path)
     df = pd.read_csv(path, parse_dates=["date"]).set_index("date").sort_index()
     df = df[~df.index.duplicated()]
     df = df.reindex(pd.date_range(df.index.min(), df.index.max(), freq="D"))

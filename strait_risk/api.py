@@ -23,6 +23,7 @@ from .hmm import STATES, DiagGaussianHMM
 SEVERITY = np.array([0, 50, 100])  # risk index = probability-weighted severity, 0-100
 MAX_AGE_HOURS = 24
 HORIZONS = (4, 8, 13)
+MIN_EXPECTED_FOR_SHARE = 1.0  # transits/day; below this a % of normal is not reported
 SOURCE = "IMF PortWatch Daily_Chokepoints_Data (AIS); 3-state HMM fitted on 8 busy straits since 2019"
 METHOD_NOTES = [
     "Data-based nowcast: weekly averages, so it lags real events by about 1-2 weeks "
@@ -124,9 +125,14 @@ def assess(chokepoint, history_weeks=52):
     prior = np.array([last["prior_" + s] for s in STATES])
     memory, parts = model.explain(w[features.FEATURES].to_numpy()[-1], prior, a=other)
     terms = dict(zip(features.FEATURES, parts))
-    share = 100 * last.obs_total / last.exp_total if last.exp_total > 0 else None
-    summary = (f"{state}: traffic at {share:.0f}% of normal for this time of year, "
-               f"{_gap_phrase(last.gap)}; in this state for {int(last.weeks_in_state)} week(s).")
+    # A share of a near-zero normal is meaningless (and was a division by zero or a
+    # format error on None): give the counts instead.
+    share = 100 * last.obs_total / last.exp_total if last.exp_total >= MIN_EXPECTED_FOR_SHARE else None
+    traffic = (f"traffic at {share:.0f}% of normal for this time of year" if share is not None else
+               f"traffic {last.obs_total:.1f} transits/day, where under {MIN_EXPECTED_FOR_SHARE:g}/day "
+               f"is normal for this time of year")
+    summary = (f"{state}: {traffic}, {_gap_phrase(last.gap)}; "
+               f"in this state for {int(last.weeks_in_state)} week(s).")
 
     notes = list(METHOD_NOTES)
     if name not in data.POOL:
