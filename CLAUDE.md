@@ -34,6 +34,7 @@ One Streamlit page (`app.py`), natural-language input only:
 | `core/chokepoints.py`, `core/routing.py` | The earlier route planner's registry and routing; not used by the app now, kept with tests (custom chokepoints with a `gate` line) |
 | `data/` | `ships.json`, `chokepoints.json` (size limits, state), `cost_assumptions.json` (with sources and dates) |
 | `ui/` | `styles.css`, `components.py`, `map.py`, `speech.py` (local Whisper voice input) |
+| `strait_risk/` | Strait openness model: PortWatch transits → features → HMM states and a risk index; behind the agent's `assess_chokepoint_risk` tool (`python -m strait_risk`) |
 | `tests/`, `eval/` | Unit + headless UI tests; agent-vs-plain-LLM baseline experiment |
 
 ## Running it
