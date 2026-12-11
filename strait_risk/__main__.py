@@ -24,6 +24,10 @@ EVENTS = [
     ("Israel-Iran war", "Strait of Hormuz", "2025-06-13", "2025-06-24", "no traffic effect: stay Normal"),
     ("Winter dip", "Strait of Hormuz", "2025-11-01", "2026-01-31", "open question"),
     ("Closure", "Strait of Hormuz", "2026-03-01", None, "Closed, persistent"),
+    # Cases the first model got wrong: they check that states follow traffic level.
+    ("Red Sea diversion surge", "Cape of Good Hope", "2024-01-01", "2025-12-31", "Normal (more traffic)"),
+    ("Drop since Jun 2026", "Bosporus Strait", "2026-06-01", None, "Reduced (30-50% of normal)"),
+    ("Above-normal traffic", "Tsugaru Strait", "2026-09-01", None, "Normal"),
 ]
 def pct(log_ratio):
     return f"{100 * np.exp(log_ratio):.0f}%"
@@ -34,14 +38,17 @@ def print_model(model, weeks):
     print(f"Fitted on {n} strait-weeks ({len(data.POOL)} straits, 2019 to now), "
           f"features {features.FEATURES}, {model.iterations} EM iterations\n")
     pooled = pd.concat([weeks[s] for s in data.POOL])
-    print("STATES  (traffic = all transits as share of normal; gap = tanker minus container log-anomaly;")
-    print("         container/size/volatility are not model inputs, shown as averages over each state's weeks)")
+    print("STATES  (traffic = state centre, fixed in advance; the other columns are averages over each")
+    print("         state's weeks and not model inputs; gap = tanker minus container log-anomaly)")
+    lo, hi = np.exp(model.cutoffs())
+    print(f"Bands: Normal above {lo:.0%} of normal traffic, Reduced {hi:.0%}-{lo:.0%}, Closed below {hi:.0%}; "
+          f"level sd {np.sqrt(model.vars[0, 0]):.2f} (shared)")
     print(f"{'state':<9} {'traffic':>8} {'gap':>6} {'containers':>11} {'ship size':>10} {'volatility':>11} "
           f"{'avg length':>11} {'weeks':>6}")
     for k, s in enumerate(STATES):
         m = model.means[k]
         sub = pooled[pooled.hmm_state == s]
-        print(f"{s:<9} {pct(m[0]):>8} {m[1]:>+6.2f} {pct(sub.container.mean()):>11} {pct(sub['size'].mean()):>10} "
+        print(f"{s:<9} {pct(m[0]):>8} {sub.gap.mean():>+6.2f} {pct(sub.container.mean()):>11} {pct(sub['size'].mean()):>10} "
               f"{sub.vol.mean():>11.2f} {model.durations()[k]:>8.0f} wk {len(sub):>6}")
     print("\nTRANSITIONS per week (row = this week, column = next week)")
     print(" " * 9 + "".join(f"{s:>9}" for s in STATES))
@@ -67,7 +74,7 @@ def print_current(model, weeks):
 
 
 def print_explanations(model, weeks):
-    print("\nWHY (latest week): log-odds of the HMM state vs Normal = memory + one term per feature")
+    print("\nWHY (latest week): log-odds of the HMM state vs the runner-up = memory + one term per feature")
     for name in data.POOL:
         w = weeks[name]
         state = w.hmm_state.iloc[-1]
@@ -75,10 +82,12 @@ def print_explanations(model, weeks):
             continue
         x = w[features.FEATURES].to_numpy()[-1]
         prior = np.array([w["prior_" + s].iloc[-1] for s in STATES])
-        memory, parts = model.explain(x, prior, a=state)
+        post = np.array([w["P_" + s].iloc[-1] for s in STATES])
+        runner = STATES[int(np.argsort(post)[-2])]
+        memory, parts = model.explain(x, prior, a=state, b=runner)
         terms = "  ".join(f"{f} {v:+.1f}" for f, v in zip(features.FEATURES, parts))
         last = w.iloc[-1]
-        print(f"  {name:<21} {state} vs Normal: {memory + parts.sum():+.1f} = memory {memory:+.1f}  {terms}")
+        print(f"  {name:<21} {state} vs {runner}: {memory + parts.sum():+.1f} = memory {memory:+.1f}  {terms}")
         print(f"  {'':<21} total {last.obs_total:.1f}/day vs {last.exp_total:.1f} expected; "
               f"containers {last.obs_container:.1f} vs {last.exp_container:.1f}; "
               f"tankers {last.obs_tanker:.1f} vs {last.exp_tanker:.1f}")
@@ -106,7 +115,8 @@ def print_events(weeks):
 
 
 def main():
-    weeks = build(list(data.POOL) + list(data.DIVERSION), refresh="--refresh" in sys.argv)
+    names = list(dict.fromkeys(list(data.POOL) + list(data.DIVERSION) + [e[1] for e in EVENTS]))
+    weeks = build(names, refresh="--refresh" in sys.argv)
     model = fit(weeks)
     print_model(model, weeks)
     print_current(model, weeks)

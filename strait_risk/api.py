@@ -24,14 +24,31 @@ SEVERITY = np.array([0, 50, 100])  # risk index = probability-weighted severity,
 MAX_AGE_HOURS = 24
 HORIZONS = (4, 8, 13)
 MIN_EXPECTED_FOR_SHARE = 1.0  # transits/day; below this a % of normal is not reported
+# What each state means, fixed in advance rather than fitted: total traffic as a
+# share of normal for the season. Fitting them gave a "Closed" state that only
+# existed because of the 2026 Hormuz closure (fitted to 2025 it sat at 60%).
+STATE_SHARE = (1.0, 0.5, 0.1)
+TRANS_FLOOR = 0.001  # least weekly probability of any state change (Reduced -> Closed was ~0)
 SOURCE = "IMF PortWatch Daily_Chokepoints_Data (AIS); 3-state HMM fitted on 8 busy straits since 2019"
 METHOD_NOTES = [
     "Data-based nowcast: weekly averages, so it lags real events by about 1-2 weeks "
-    "(PortWatch delay plus weekly aggregation). Recent news can be ahead of it.",
-    "States: Normal; Reduced (about 60% of normal traffic, tankers holding up better than "
-    "containers: selective avoidance); Closed (about 6% of normal, every ship type gone).",
+    "(PortWatch delay plus weekly aggregation), and gradual drops take longer to flag. "
+    "Recent news can be ahead of it.",
     "Durations and outlooks assume memoryless regimes and rest on few past episodes: rough.",
 ]
+
+
+def state_bands(model):
+    """The traffic bands of the states, read from the fitted model."""
+    lo, hi = np.exp(model.cutoffs()) * 100  # Normal/Reduced and Reduced/Closed cut-offs
+    return (f"States are bands of total traffic vs normal for the season: Normal above about "
+            f"{lo:.0f}%, Reduced {hi:.0f}-{lo:.0f}%, Closed below {hi:.0f}% (centred on "
+            + ", ".join(f"{100 * s:.0f}%" for s in STATE_SHARE)
+            + "). States persist, so one week across a cut-off may not change the state yet.")
+
+
+def method_notes(model):
+    return [METHOD_NOTES[0], state_bands(model), METHOD_NOTES[1]]
 
 _lock = threading.Lock()
 _cache = {}  # model, weeks (by strait name), fitted_at
@@ -64,7 +81,8 @@ def fit(weeks):
     names = [n for n in data.POOL if n in weeks]
     seqs = [weeks[n][features.FEATURES].to_numpy() for n in names]
     labels = [weeks[n]["rule_state"].map({s: i for i, s in enumerate(STATES)}).to_numpy() for n in names]
-    model = DiagGaussianHMM().fit(seqs, labels)
+    model = DiagGaussianHMM(tied=(0,), trans_floor=TRANS_FLOOR,
+                            fixed_means=np.log(STATE_SHARE)[:, None]).fit(seqs, labels)
     for n in weeks:
         annotate(model, weeks[n])
     return model
@@ -95,12 +113,21 @@ def weekly_table(chokepoint, refresh=False):
 
 
 # --- assessment ----------------------------------------------------------------
-def _gap_phrase(gap):
-    if gap > 0.2:
-        return "tankers holding up better than containers (selective avoidance)"
-    if gap < -0.2:
-        return "tankers down as much as or more than containers (broad stop)"
-    return "containers and tankers affected about equally"
+def _mix_phrase(last):
+    """Which ship types are missing, from the actual counts (not a model input)."""
+    if min(last.exp_container, last.exp_tanker) < MIN_EXPECTED_FOR_SHARE:
+        return "too few containers or tankers normally to compare ship types"
+    c, t = last.obs_container / last.exp_container, last.obs_tanker / last.exp_tanker
+    (lo_name, lo), (hi_name, hi) = sorted([("containers", c), ("tankers", t)], key=lambda x: x[1])
+    if lo >= 1:
+        how = "both at or above normal"
+    elif hi - lo < 0.15:
+        how = "both down about equally"
+    elif hi >= 1:
+        how = f"{lo_name} down, {hi_name} not"
+    else:
+        how = f"{lo_name} down more"
+    return f"containers at {100 * c:.0f}% and tankers at {100 * t:.0f}% of normal ({how})"
 
 
 def assess(chokepoint, history_weeks=52):
@@ -120,10 +147,11 @@ def assess(chokepoint, history_weeks=52):
     k = int(p.argmax())
     state = STATES[k]
 
-    # Explanation: log-odds of the current state (or Reduced, if Normal) against Normal.
-    other = state if state != "Normal" else "Reduced"
+    # Explanation: log-odds of the current state against the runner-up, the
+    # comparison that decided it.
+    other = STATES[int(np.argsort(p)[-2])]
     prior = np.array([last["prior_" + s] for s in STATES])
-    memory, parts = model.explain(w[features.FEATURES].to_numpy()[-1], prior, a=other)
+    memory, parts = model.explain(w[features.FEATURES].to_numpy()[-1], prior, a=state, b=other)
     terms = dict(zip(features.FEATURES, parts))
     # A share of a near-zero normal is meaningless (and was a division by zero or a
     # format error on None): give the counts instead.
@@ -131,10 +159,10 @@ def assess(chokepoint, history_weeks=52):
     traffic = (f"traffic at {share:.0f}% of normal for this time of year" if share is not None else
                f"traffic {last.obs_total:.1f} transits/day, where under {MIN_EXPECTED_FOR_SHARE:g}/day "
                f"is normal for this time of year")
-    summary = (f"{state}: {traffic}, {_gap_phrase(last.gap)}; "
+    summary = (f"{state}: {traffic}; {_mix_phrase(last)}; "
                f"in this state for {int(last.weeks_in_state)} week(s).")
 
-    notes = list(METHOD_NOTES)
+    notes = method_notes(model)
     if name not in data.POOL:
         notes.append("This strait is not in the model's training pool; its state uses the pooled "
                      "states and is indicative only.")
@@ -162,17 +190,22 @@ def assess(chokepoint, history_weeks=52):
             "container_expected": round(float(last.exp_container), 1),
             "tanker": round(float(last.obs_tanker), 1), "tanker_expected": round(float(last.exp_tanker), 1),
         },
-        "container_tanker_gap": {"value": round(float(last.gap), 2), "meaning": _gap_phrase(last.gap)},
+        "ship_mix": _mix_phrase(last),
         "outlook": {
-            f"P_{state.lower()}_in_{h}_weeks": round(float((p @ np.linalg.matrix_power(model.A, h))[k]), 2)
-            for h in HORIZONS},
+            "meaning": f"chance the strait is {state} h weeks from now (it may leave and return "
+                       f"in between); from the fitted weekly transition rates",
+            **{f"P_{state.lower()}_at_week_{h}": round(float((p @ np.linalg.matrix_power(model.A, h))[k]), 2)
+               for h in HORIZONS},
+            **({f"P_closed_at_week_{HORIZONS[-1]}": round(float(
+                (p @ np.linalg.matrix_power(model.A, HORIZONS[-1]))[STATES.index("Closed")]), 2)}
+               if state != "Closed" else {}),
+        },
         "typical_state_length_weeks": round(float(model.durations()[k])),
         "explanation": {
-            "compares": f"{other} vs Normal (log-odds; positive favours {other})",
+            "compares": f"{state} vs the runner-up {other} (log-odds; positive favours {state})",
             "total": round(float(memory + parts.sum()), 1),
             "memory_from_previous_weeks": round(float(memory), 1),
-            "traffic_level": round(float(terms["level"]), 1),
-            "container_tanker_gap": round(float(terms["gap"]), 1),
+            "this_weeks_traffic_level": round(float(terms["level"]), 1),
         },
         "simple_rule": {"missing_traffic_pct": round(100 * float(last.D)), "band": last.rule_state,
                         "bands": "Normal < 15% missing, Reduced 15-40%, Closed > 40%"},

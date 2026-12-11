@@ -6,15 +6,26 @@ evidence term per feature plus a memory term (see `explain`).
 
 import numpy as np
 
-# Named after what the fitted model learned (see `python -m strait_risk`):
-# Reduced ~ 60% of normal traffic with tankers holding up better (Red Sea since
-# 2024); Closed ~ 6% of normal with every ship type gone (Hormuz since Mar 2026).
+# Ordered from mildest to worst. What each state means in traffic is set by the
+# caller (strait_risk.api.STATE_SHARE), not learned: learned states took their
+# meaning from whichever episodes happened to be in the data.
 STATES = ["Normal", "Reduced", "Closed"]
 
 
 class DiagGaussianHMM:
-    def __init__(self, n_states=3, sticky=20.0, n_iter=300, tol=1e-6, var_floor=1e-3):
+    def __init__(self, n_states=3, sticky=20.0, n_iter=300, tol=1e-6, var_floor=1e-3,
+                 tied=(), trans_floor=0.0, fixed_means=None):
+        """tied: feature indices whose variance is shared by all states. With the
+        traffic level tied, the boundaries between states are plain cut-offs on
+        the level, so lower traffic can never give a milder state.
+        trans_floor: least weekly probability of every state change, so changes
+        never seen in the data (Reduced -> Closed) are not ruled out.
+        fixed_means: (K, F) array; non-NaN entries are kept as given instead of
+        being fitted, so a state can be defined in advance ("Closed = a tenth of
+        normal traffic") rather than learned from whichever episodes exist."""
         self.K, self.sticky, self.n_iter, self.tol, self.var_floor = n_states, sticky, n_iter, tol, var_floor
+        self.tied, self.trans_floor = list(tied), trans_floor
+        self.fixed_means = None if fixed_means is None else np.asarray(fixed_means, float)
 
     # --- pieces -----------------------------------------------------------------
     def log_emission_parts(self, X):
@@ -49,14 +60,15 @@ class DiagGaussianHMM:
         """EM over several independent sequences (one per strait), seeded from
         Stage 1 labels so the states start out meaning Normal/Stressed/Disrupted."""
         X, L = np.vstack(seqs), np.concatenate(init_labels)
-        self.means = np.array([X[L == k].mean(0) for k in range(self.K)])
-        self.vars = np.array([X[L == k].var(0) for k in range(self.K)]) + self.var_floor
+        self.means = self._fix(np.array([X[L == k].mean(0) for k in range(self.K)]))
+        self.vars = self._tie(np.array([X[L == k].var(0) for k in range(self.K)]),
+                              np.array([(L == k).sum() for k in range(self.K)])) + self.var_floor
         self.start = np.full(self.K, 1 / self.K)
         prior = 1 + self.sticky * np.eye(self.K)  # Dirichlet pseudo-counts favouring persistence
         counts = prior.copy()
         for l in init_labels:
             np.add.at(counts, (l[:-1], l[1:]), 1)
-        self.A = counts / counts.sum(1, keepdims=True)
+        self.A = self._floor(counts / counts.sum(1, keepdims=True))
         last = -np.inf
         for it in range(self.n_iter):
             g_all, xi_all, start, ll = [], np.zeros((self.K, self.K)), np.ones(self.K), 0
@@ -68,11 +80,11 @@ class DiagGaussianHMM:
                 ll += l
             G = np.vstack(g_all)
             w = G.sum(0)
-            self.means = (G.T @ X) / w[:, None]
-            self.vars = np.array([(G[:, k:k + 1] * (X - self.means[k]) ** 2).sum(0) / w[k]
-                                  for k in range(self.K)]) + self.var_floor
+            self.means = self._fix((G.T @ X) / w[:, None])
+            self.vars = self._tie(np.array([(G[:, k:k + 1] * (X - self.means[k]) ** 2).sum(0) / w[k]
+                                            for k in range(self.K)]), w) + self.var_floor
             self.A = (xi_all + prior - 1 + 1e-9)
-            self.A /= self.A.sum(1, keepdims=True)
+            self.A = self._floor(self.A / self.A.sum(1, keepdims=True))
             self.start = start / start.sum()
             if ll - last < self.tol:
                 break
@@ -83,6 +95,26 @@ class DiagGaussianHMM:
         self.means, self.vars = self.means[order], self.vars[order]
         self.A, self.start = self.A[np.ix_(order, order)], self.start[order]
         return self
+
+    def _fix(self, m):
+        if self.fixed_means is None:
+            return m
+        return np.where(np.isnan(self.fixed_means), m, self.fixed_means)
+
+    def _tie(self, v, w):
+        """Replace the tied features' per-state variances by their pooled value."""
+        if self.tied:
+            v = v.copy()
+            v[:, self.tied] = (w[:, None] * v[:, self.tied]).sum(0) / w.sum()
+        return v
+
+    def _floor(self, A):
+        """Raise every off-diagonal probability to at least trans_floor."""
+        if self.trans_floor <= 0:
+            return A
+        off = ~np.eye(self.K, dtype=bool)
+        A = np.where(off, np.maximum(A, self.trans_floor), A)
+        return A / A.sum(1, keepdims=True)
 
     def n_params(self):
         F = self.means.shape[1]
@@ -103,6 +135,13 @@ class DiagGaussianHMM:
             post[t] = a / a.sum()
             p = post[t] @ self.A
         return post, prior
+
+    def cutoffs(self):
+        """Values of feature 0 where the emission alone switches between adjacent
+        states (the memory term then shifts them for a strait already in a state).
+        Midpoints, exact when feature 0's variance is tied across states."""
+        assert 0 in self.tied, "cut-offs are only plain midpoints with a tied variance"
+        return (self.means[:-1, 0] + self.means[1:, 0]) / 2
 
     def explain(self, x, prior, a="Closed", b="Normal"):
         """Log-odds of state a vs b this week = memory term + one term per feature.

@@ -142,7 +142,7 @@ def assess_chokepoint_risk(chokepoints):
         return {"error": "; ".join(r["error"] for r in out)}
     return {
         "assessments": out,
-        "method_notes": strait_risk.api.METHOD_NOTES,
+        "method_notes": strait_risk.api.method_notes(strait_risk.get_model()[0]),
         "source": strait_risk.api.SOURCE,
         "_series": series,
     }
@@ -547,11 +547,12 @@ SCHEMAS = [
     {"type": "function", "function": {
         "name": "assess_chokepoint_risk",
         "description": "Data-based risk state of chokepoints from a statistical model (hidden Markov model) fitted "
-                       "on IMF PortWatch transits since 2019. For each chokepoint: state Normal / Reduced "
-                       "(selective avoidance, ~60% of normal traffic) / Closed (~6%, all ship types gone), state "
-                       "probabilities, a 0-100 risk index, weeks in the current state, the chance it persists 4/8/13 "
-                       "weeks ahead, transits vs normal for the season, and why (evidence terms). Weekly data: it "
-                       "lags events by 1-2 weeks, so compare with recent news. Pass several chokepoints in one call.",
+                       "on IMF PortWatch transits since 2019. For each chokepoint: state Normal / Reduced / Closed "
+                       "(bands of total traffic vs normal for the season; the result gives the exact bands), state "
+                       "probabilities, a 0-100 risk index, weeks in the current state, the chance of being in that "
+                       "state 4/8/13 weeks from now, transits vs normal, which ship types are missing, and why. "
+                       "Weekly data: it lags events by 1-2 weeks, so compare with recent news. Pass several "
+                       "chokepoints in one call.",
         "parameters": {"type": "object", "properties": {
             "chokepoints": {"type": "array", "items": {"type": "string", "enum": list(PORTWATCH_CHOKEPOINTS)},
                             "description": f"Up to {RISK_MAX_CHOKEPOINTS} chokepoints"},

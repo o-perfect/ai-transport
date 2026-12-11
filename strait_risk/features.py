@@ -11,11 +11,12 @@ import pandas as pd
 # Calm periods used to fit "normal" traffic: before COVID, and after the COVID
 # recovery but before the Panama drought (mid-2023) and the Red Sea crisis.
 CALM = [("2019-01-01", "2020-02-29"), ("2021-07-01", "2023-05-31")]
-# HMM inputs. "size" and "vol" are still computed and shown, but left out of the
-# model: in the variant runs, vol turned the worst state into "typhoon week"
-# (Taiwan Strait, Bosporus), and size spent a state on above-normal weeks.
-FEATURES = ["level", "gap"]
-LEVEL_CAP = 0.3  # log-ratio, about 35% above normal
+# HMM input: total traffic only, so a state is a band of traffic level. "gap",
+# "size" and "vol" are still computed and reported, but not model inputs: vol
+# turned the worst state into "typhoon week" (Taiwan Strait, Bosporus), size
+# spent a state on above-normal weeks, and gap let tanker-led changes decide the
+# state on their own (Tsugaru called Reduced at 107% of normal traffic).
+FEATURES = ["level"]
 
 
 def calm_mask(index):
@@ -98,10 +99,9 @@ def weekly(day):
     # Rule-based Stage 1 index: share of expected total traffic that is missing.
     # Its three bands also seed the HMM's three states.
     w["D"] = 1 - np.exp(w["level"])
-    # Above-normal traffic is not a risk signal. Without a cap, a surge (the Cape
-    # of Good Hope taking Red Sea diversions, +75%) fits the wide Closed state
-    # better than the narrow Normal one. Cap the model input at about +35%.
-    w["level"] = w["level"].clip(upper=LEVEL_CAP)
+    # No cap on above-normal traffic is needed: with one shared variance, the
+    # state is decided by distance in level alone, so a surge (the Cape of Good
+    # Hope at +75% during Red Sea diversions) is nearest to Normal.
     w["rule_state"] = pd.cut(w["D"], [-np.inf, 0.15, 0.40, np.inf],
                              labels=["Normal", "Reduced", "Closed"]).astype(str)
     w.attrs["data_through"] = day.attrs.get("data_through")
