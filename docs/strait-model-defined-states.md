@@ -103,8 +103,8 @@ V0 is the model as in the PR, with `LEVEL_CAP`. Its Cape weeks are Closed becaus
   +49 d. Before the crisis, both ran at about 120% of the 2019–23 baseline, because the baseline
   has no trend. The first drops, to 90% and then 70–85%, were already a 25–40% fall from recent
   traffic, but still above the 71% cut-off. V0 flagged them early through the gap feature
-  (tankers holding up). The real fix is a baseline that follows recent traffic. That's a separate
-  change.
+  (tankers holding up). The real fix is a baseline that follows recent traffic. That's now done in
+  `strait-model-learned-baseline.md`, which brings these to +49 d and +70 d.
 - **Panama: 20 Reduced weeks instead of 25.** Drought caps took the canal to 60–80% of normal,
   close to the cut-off.
 - **Hormuz:** two weeks in late June / early July 2026 at 32% and 26% of normal are now
@@ -120,7 +120,7 @@ V0 is the model as in the PR, with `LEVEL_CAP`. Its Cape weeks are Closed becaus
 
 ## 5. Not changed
 
-- The calm-period baseline without a trend (review item 11). It is the main cause of the slower
-  Red Sea flags.
+- The calm-period baseline without a trend (review item 11). It was the main cause of the slower
+  Red Sea flags; since replaced (see `strait-model-learned-baseline.md`).
 - `assess_chokepoint_risk` still drops the strait-specific `notes` (review item 2).
 - The text of `strait-openness-strategy.md` still describes the first model.

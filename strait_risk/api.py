@@ -17,7 +17,7 @@ from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 import pandas as pd
 
-from . import data, features
+from . import baseline, data, features
 from .hmm import STATES, DiagGaussianHMM
 
 SEVERITY = np.array([0, 50, 100])  # risk index = probability-weighted severity, 0-100
@@ -33,7 +33,8 @@ SOURCE = "IMF PortWatch Daily_Chokepoints_Data (AIS); 3-state HMM fitted on 8 bu
 METHOD_NOTES = [
     "Data-based nowcast: weekly averages, so it lags real events by about 1-2 weeks "
     "(PortWatch delay plus weekly aggregation), and gradual drops take longer to flag. "
-    "Recent news can be ahead of it.",
+    "Recent news can be ahead of it. 'Normal' traffic is the strait's own recent calm "
+    "traffic for the season, held at its pre-disruption level while the strait is disrupted.",
     "Durations and outlooks assume memoryless regimes and rest on few past episodes: rough.",
 ]
 
@@ -55,12 +56,16 @@ _cache = {}  # model, weeks (by strait name), fitted_at
 
 
 # --- pipeline ------------------------------------------------------------------
-def build(names, refresh=False):
-    """Weekly feature tables for the given chokepoint names."""
+def load(names, refresh=False):
+    """Daily PortWatch tables for the given chokepoint names."""
     age = 0 if refresh else MAX_AGE_HOURS
     with ThreadPoolExecutor(max_workers=8) as pool:
-        dfs = list(pool.map(lambda n: data.load(data.CHOKEPOINTS[n], max_age_hours=age), names))
-    return {n: features.weekly(features.daily(df)) for n, df in zip(names, dfs)}
+        return dict(zip(names, pool.map(lambda n: data.load(data.CHOKEPOINTS[n], max_age_hours=age), names)))
+
+
+def build(names, refresh=False):
+    """Weekly feature tables on the fixed 2019-23 baseline (no learned calm weeks)."""
+    return {n: features.weekly(features.daily(df)) for n, df in load(names, refresh).items()}
 
 
 def annotate(model, w):
@@ -88,14 +93,40 @@ def fit(weeks):
     return model
 
 
+def _learn(raw, model=None, saved=None):
+    """Alternate between calm weeks and normal traffic until the calm weeks stop
+    changing (see strait_risk.baseline). With model None the pooled HMM is refitted
+    every round on the training straits in raw; otherwise it is kept fixed (to
+    score a strait outside the pool). Starts from the saved calm weeks if any.
+    Returns (model, weekly tables, calm weeks of the learned straits, rounds)."""
+    pooled = model is None
+    saved = baseline.load_saved() if saved is None else saved
+    learned = [n for n in raw if not baseline.fixed_baseline(n, raw[n])[0]]
+    used = {n: saved.get(n) for n in learned}
+    for rounds in range(1, baseline.MAX_ROUNDS + 1):
+        weeks = {n: baseline.weekly(n, df, None if used.get(n) is None else baseline.to_days(used[n], df.index))
+                 for n, df in raw.items()}
+        if pooled:
+            model = fit(weeks)
+        else:
+            for w in weeks.values():
+                annotate(model, w)
+        calm = {n: baseline.calm_weeks(weeks[n]) for n in learned}
+        if all(baseline.same(calm[n], used[n]) for n in learned):
+            break
+        used = calm
+    return model, weeks, calm, rounds
+
+
 def get_model(refresh=False):
     """(model, weekly tables) — fitted once, refitted when older than MAX_AGE_HOURS."""
     with _lock:
         stale = not _cache or time.time() - _cache["fitted_at"] > MAX_AGE_HOURS * 3600
         if refresh or stale:
-            weeks = build(list(data.POOL) + list(data.DIVERSION), refresh)
-            model = fit(weeks)
-            _cache.update(model=model, weeks=weeks, fitted_at=time.time())
+            raw = load(list(data.POOL) + list(data.DIVERSION), refresh)
+            model, weeks, calm, rounds = _learn(raw)
+            baseline.save(calm)
+            _cache.update(model=model, weeks=weeks, fitted_at=time.time(), rounds=rounds)
         return _cache["model"], _cache["weeks"]
 
 
@@ -108,7 +139,9 @@ def weekly_table(chokepoint, refresh=False):
     model, weeks = get_model(refresh)
     with _lock:
         if name not in weeks:
-            weeks[name] = annotate(model, build([name])[name])
+            _, w, calm, _ = _learn(load([name]), model=model)
+            baseline.save(calm)
+            weeks[name] = w[name]
         return weeks[name]
 
 
@@ -169,6 +202,8 @@ def assess(chokepoint, history_weeks=52):
     if name in data.DIVERSION:
         notes.append("The Cape of Good Hope gains traffic when the Red Sea is avoided: above-normal "
                      "traffic here signals diversion, not risk.")
+    if baseline.uses_fixed(name):
+        notes.append("Normal traffic here is the 2019-23 seasonal average, not recent traffic.")
     if last.exp_total < 20:
         notes.append("Low normal traffic at this strait: weekly figures are noisy.")
 

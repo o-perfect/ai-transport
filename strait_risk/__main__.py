@@ -10,8 +10,8 @@ import sys
 import numpy as np
 import pandas as pd
 
-from . import data, features
-from .api import build, fit
+from . import baseline, data, features
+from .api import _cache, get_model, weekly_table
 from .hmm import STATES
 
 # Validation episodes. Never used for fitting, only compared against afterwards.
@@ -110,18 +110,30 @@ def print_events(weeks):
               f"{(seg.P_Reduced + seg.P_Closed).max():>10.2f} {seg.P_Closed.max():>8.2f} "
               f"{first:>9} {counts:>12}")
     calm = pd.concat([weeks[n][features.calm_mask(weeks[n].index)] for n in data.POOL])
-    print(f"\nFalse alarms: {np.mean(calm.P_Normal < 0.5):.1%} of {len(calm)} calm-period strait-weeks "
-          f"not called Normal by the HMM (rule index: {np.mean(calm.rule_state != 'Normal'):.1%})")
+    print(f"\nFalse alarms: {np.mean(calm.P_Normal < 0.5):.1%} of {len(calm)} strait-weeks in the 2019-23 "
+          f"calm windows not called Normal by the HMM (rule index: {np.mean(calm.rule_state != 'Normal'):.1%})")
+
+
+def print_baseline(weeks):
+    saved = baseline.load_saved()
+    print(f"\nNORMAL TRAFFIC: learned from each strait's calm weeks ({_cache.get('rounds')} rounds); "
+          f"calm share of weeks:")
+    print("  " + "  ".join(f"{n.split()[0]} {saved[n].mean():.0%}" for n in weeks if n in saved))
+    fixed = [n for n in weeks if baseline.uses_fixed(n)]
+    if fixed:
+        print("  fixed 2019-23 baseline: " + ", ".join(fixed))
 
 
 def main():
-    names = list(dict.fromkeys(list(data.POOL) + list(data.DIVERSION) + [e[1] for e in EVENTS]))
-    weeks = build(names, refresh="--refresh" in sys.argv)
-    model = fit(weeks)
+    model, weeks = get_model(refresh="--refresh" in sys.argv)
+    weeks = dict(weeks)
+    for n in dict.fromkeys(e[1] for e in EVENTS):
+        weeks[n] = weekly_table(n)
     print_model(model, weeks)
     print_current(model, weeks)
     print_explanations(model, weeks)
     print_events(weeks)
+    print_baseline(weeks)
     out = data.CACHE / "weekly_results.csv"
     pd.concat({n: weeks[n] for n in data.POOL}, names=["strait", "week"]).to_csv(out)
     print(f"\nWeekly table: {out}")

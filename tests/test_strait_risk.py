@@ -10,7 +10,7 @@ from unittest import mock
 import numpy as np
 import pandas as pd
 
-from strait_risk import api, data, features
+from strait_risk import api, baseline, data, features
 from strait_risk.hmm import DiagGaussianHMM
 
 
@@ -119,6 +119,92 @@ class StatesFollowTrafficTest(unittest.TestCase):
         t = len(x) - 1
         memory, parts = self.model.explain(x[t], prior[t], a="Closed", b="Reduced")
         self.assertAlmostEqual(memory + parts.sum(), np.log(post[t, 2] / post[t, 1]), places=6)
+
+
+class RecentLevelTest(unittest.TestCase):
+    """The recent normal level follows calm traffic and freezes during a disruption."""
+
+    def setUp(self):
+        self.index = pd.date_range("2019-01-01", "2024-12-31", freq="D")
+        t = np.arange(len(self.index))
+        self.resid = 0.1 * t / len(t)  # traffic slowly grows by 10% (log) over the period
+        self.calm = np.ones(len(t), bool)
+
+    def level(self, calm):
+        return pd.Series(features.recent_level(self.index, self.resid, calm), index=self.index)
+
+    def test_follows_growth(self):
+        lv = self.level(self.calm)
+        self.assertGreater(lv["2024-12"].mean(), lv["2020-12"].mean() + 0.05)
+
+    def test_freezes_while_no_calm_days_arrive(self):
+        calm = self.calm.copy()
+        calm[self.index >= "2023-01-01"] = False  # a long disruption from 2023
+        lv = self.level(calm)
+        frozen = lv["2023-03-01":]  # after the 8-week gap, nothing new can come in
+        self.assertAlmostEqual(frozen.min(), frozen.max())
+
+    def test_first_weeks_get_the_first_level(self):
+        # Until 60 calm days lie before the 8-week gap (late April 2019) there is no
+        # history; those weeks take the first level computed, not zero.
+        lv = self.level(self.calm)
+        start = lv[:"2019-04-15"]
+        self.assertNotEqual(start.iloc[0], 0)
+        self.assertAlmostEqual(start.min(), start.max())
+        self.assertAlmostEqual(start.iloc[0], lv["2019-05-05"], delta=0.005)
+
+
+class CalmWeeksTest(unittest.TestCase):
+    """Which weeks a strait's normal traffic is learned from."""
+
+    def table(self, states, p_normal=None):
+        idx = pd.date_range("2024-01-07", periods=len(states), freq="W-SUN")
+        p = np.where(np.array(states) == "Normal", 0.99, 0.0) if p_normal is None else p_normal
+        return pd.DataFrame({"hmm_state": states, "P_Normal": p}, index=idx)
+
+    def test_disruption_and_its_buffer_are_not_calm(self):
+        states = ["Normal"] * 10 + ["Reduced"] * 3 + ["Normal"] * 10
+        calm = baseline.calm_weeks(self.table(states)).to_numpy()
+        b = baseline.BUFFER_WEEKS
+        self.assertFalse(calm[10 - b:13 + b].any())
+        self.assertTrue(calm[:10 - b].all() and calm[13 + b:].all())
+
+    def test_unsure_weeks_are_not_calm(self):
+        p = np.full(12, 0.99)
+        p[5] = 0.8  # Normal, but not sure enough
+        calm = baseline.calm_weeks(self.table(["Normal"] * 12, p)).to_numpy()
+        self.assertFalse(calm[5])
+        self.assertEqual(calm.sum(), 11)
+
+    def test_weekly_flags_map_onto_days(self):
+        calm = pd.Series([True, False], index=pd.DatetimeIndex(["2024-01-07", "2024-01-14"]))
+        days = pd.date_range("2024-01-01", "2024-01-21", freq="D")  # Mon 1 Jan .. Sun 21 Jan
+        flags = baseline.to_days(calm, days)
+        self.assertTrue(flags[:7].all())      # week ending Sun 7 Jan
+        self.assertFalse(flags[7:].any())     # week ending 14 Jan, and 21 Jan (unknown)
+
+    def test_saved_calm_weeks_round_trip(self):
+        with tempfile.TemporaryDirectory() as d, \
+                mock.patch.object(baseline, "CALM_FILE", Path(d) / "calm_weeks.csv"):
+            calm = baseline.calm_weeks(self.table(["Normal"] * 8 + ["Closed"] * 2 + ["Normal"] * 8))
+            baseline.save({"Suez Canal": calm})
+            baseline.save({"Panama Canal": calm})  # merges, keeps Suez
+            back = baseline.load_saved()
+        self.assertEqual(set(back), {"Suez Canal", "Panama Canal"})
+        self.assertTrue(baseline.same(back["Suez Canal"], calm))
+
+    def test_which_straits_keep_the_fixed_baseline(self):
+        days = pd.date_range("2019-01-01", "2023-12-31", freq="D")
+        rng = np.random.default_rng(1)
+
+        def strait(per_day):
+            n = rng.poisson(per_day, len(days))
+            return pd.DataFrame({"n_total": n, "n_container": n // 3, "n_tanker": n // 3,
+                                 "n_dry_bulk": 0, "capacity": n * 1000}, index=days)
+        with mock.patch.dict(baseline._fixed, clear=True):
+            self.assertTrue(baseline.fixed_baseline("Cape of Good Hope", strait(60))[0])  # diversion route
+            self.assertTrue(baseline.fixed_baseline("Torres Strait", strait(8))[0])       # too little traffic
+            self.assertFalse(baseline.fixed_baseline("Suez Canal", strait(60))[0])
 
 
 class NearEmptyStraitTest(unittest.TestCase):
