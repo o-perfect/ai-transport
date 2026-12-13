@@ -99,3 +99,38 @@ exactly the eval's B6 states in all 11,589 strait-weeks.
   normal. Only drops large enough to leave the Normal band freeze the level.
 - **The settings were fixed before looking at the episodes and not tuned:** P ≥ 0.9, a 4-week
   buffer, an 8-week gap, 365 calm days and the 20 transits/day threshold.
+
+## 6. Trend and early warning for the agent
+
+The model's state persists by design, so during a gradual change the state, its probabilities and
+the risk index stay flat for weeks and then jump. During the Red Sea onset, Suez's P(Reduced) was
+0.00–0.02 for a month, then 0.80. The LLM, which weighs the data against the news, also needs to
+see whether traffic is moving. So `assess_chokepoint_risk` gives two more blocks per strait. They
+add about 325 characters each; their explanation is in `method_notes`, once.
+
+- **`trend`:** the last 4 weeks of total, container and tanker traffic as % of normal, the risk
+  index for those weeks, and `this_week_alone`: the state probabilities from the latest week's
+  traffic only, without the model's memory. It reacts at once but is noisy.
+- **`early_warning`:** evidence built up over recent weeks that traffic is moving toward the
+  next-worse state (a CUSUM of weekly log-likelihood ratios), with `warning` true above 1. That
+  happens in 0.5% of calm weeks at the 8 main straits, and 2% across all 28.
+
+At the Red Sea onset:
+
+| Week ending | Suez traffic / containers | Suez evidence / this week alone | Bab el-Mandeb traffic / containers | Bab el-Mandeb evidence / this week alone | State |
+|---|---|---|---|---|---|
+| 24 Dec 2023 | 94% / 64% | 0 / 0.00 | 73% / 22% | 0 / 0.26 | Normal |
+| 31 Dec | 81% / 49% | 0 / 0.02 | 69% / 23% | 0.8 / 0.70 | Normal |
+| 7 Jan 2024 | 74% / 48% | 0 / 0.24 | 59% / 25% | 5.9 / 0.99 | BeM Reduced |
+| 14 Jan | 68% / 50% | **1.3** / 0.79 | | | Suez Normal |
+| 21 Jan | 70% / 52% | **1.7** / 0.59 | | | Suez Normal |
+| 28 Jan | 60% / 42% | 6.8 / 0.99 | | | Suez Reduced |
+
+Across all straits except Kerch, the warning came at least a week before 38% of the 64 changes to a
+worse state (median 1 week, up to 10). Sudden shocks such as the Ever Given or the 2026 Hormuz
+closure can't be seen coming in traffic.
+
+The system prompt's rule for "news says closed, model says Normal/Reduced" now tells the agent to
+read the trend and warning. Falling traffic or a warning means the data is catching up with a real
+closure; steady traffic means ships are not acting on the claim. The agent judges which. There is
+deliberately no news input to the model: the LLM combines the two.

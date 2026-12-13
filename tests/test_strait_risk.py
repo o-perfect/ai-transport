@@ -154,6 +154,25 @@ class RecentLevelTest(unittest.TestCase):
         self.assertAlmostEqual(start.iloc[0], lv["2019-05-05"], delta=0.005)
 
 
+class EarlyWarningTest(unittest.TestCase):
+    """Trend and early warning: evidence that traffic is moving toward a worse state."""
+
+    def test_cusum_builds_up_and_resets(self):
+        np.testing.assert_allclose(api._cusum(np.array([-1, 0.5, 0.7, -2, 3])), [0, 0.5, 1.2, 0, 3])
+
+    def test_evidence_grows_as_traffic_slides(self):
+        model = synthetic_model()
+        share = [1.0] * 20 + [0.8, 0.72, 0.66, 0.6]  # a gradual drop, like Suez in Jan 2024
+        idx = pd.date_range("2024-01-07", periods=len(share), freq="W-SUN")
+        w = api.annotate(model, pd.DataFrame({"level": np.log(share)}, index=idx))
+        ev = w.evidence_Reduced.to_numpy()
+        self.assertEqual(ev[19], 0)
+        self.assertTrue(np.all(np.diff(ev[21:]) > 0), "evidence must keep growing while traffic falls")
+        self.assertGreater(ev[-1], api.WARNING_EVIDENCE)
+        self.assertGreater(w.alone_Reduced.iloc[-1], 0.5)  # this week alone already looks Reduced
+        self.assertEqual(w.hmm_state.iloc[21], "Normal")  # while memory still says Normal
+
+
 class CalmWeeksTest(unittest.TestCase):
     """Which weeks a strait's normal traffic is learned from."""
 
@@ -244,6 +263,10 @@ class NearEmptyStraitTest(unittest.TestCase):
         self.assertIn("Normal above about 71%", bands)
         self.assertIn("Closed below 22%", bands)
         self.assertIn("runner-up", r["explanation"]["compares"])
+        self.assertEqual(len(r["trend"]["traffic_pct"]), api.TREND_WEEKS)
+        self.assertEqual(set(r["trend"]["this_week_alone"]), set(api.STATES))
+        if r["state"] != "Closed":
+            self.assertIsInstance(r["early_warning"]["warning"], bool)
         self.assertTrue(any(k.startswith("P_") and "_at_week_" in k for k in r["outlook"]))
 
 
