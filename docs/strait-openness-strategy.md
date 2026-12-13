@@ -1,319 +1,390 @@
-# Strategy for determining strait openness
+# Strait openness model: architecture and performance
 
-How this project decides, from data, whether a maritime chokepoint is **open**, **partly avoided**
-or **closed**, and how that judgement is combined with news. It covers the method, what the model
-learned, how it was validated, the assumptions behind it and the limitations found while building it.
+How this project judges, from ship-traffic data, whether a maritime chokepoint is **open**,
+**partly avoided** or **closed**, how that judgement reaches the agent, and how well it works on
+three real events: the **Red Sea crisis** at **Bab el-Mandeb** and **Suez** (2023–24), and the
+**closure of the Strait of Hormuz** (2026).
 
-Code: `strait_risk/` (library and validation report), `agent/tools.py::assess_chokepoint_risk`
-(agent tool). The original plan is in `docs/strait-risk-plan.md`. This document records what was
-actually built and why it differs from that plan.
-
-Figures below are from the run on PortWatch data through **15 Nov 2026**.
+- **Code:** `strait_risk/`, used by the agent tool `assess_chokepoint_risk` in `agent/tools.py`.
+- **Data:** figures are from PortWatch data through the week ending **6 Dec 2026**.
+- **Reproducing the figures:**
+  ```
+  python -m strait_risk                   # fitted model, current states, episode table
+  python -m eval.strait_case_studies      # the test cases in section 4 (real-time replay)
+  python -m eval.strait_baseline_variants # why normal traffic is computed the way it is
+  python -m eval.strait_risk_variants     # why the states are defined the way they are
+  ```
+- **History of the design:** `docs/strait-risk-plan.md` (original plan),
+  `docs/strait-model-defined-states.md` (why states are traffic bands) and
+  `docs/strait-model-learned-baseline.md` (why normal traffic is learned per strait).
 
 ---
 
-## 1. The question and the approach
+## 1. What it does
 
-**Question:** is ship traffic through a strait behaving normally, reduced, or stopped, and how long is
-that state likely to last?
+The model answers one question for any of PortWatch's 28 chokepoints: **is ship traffic behaving
+normally, reduced, or stopped, compared with what is normal for this strait at this time of
+year?** It is a nowcast of what ships are doing, not a forecast of geopolitical events.
 
-**Approach:** a **nowcast** from observed transits, not a forecast of geopolitical events. Traffic
-reacts *after* something happens, so this model tells us what ships are actually doing; news tells us
-what is declared or threatened. The two are combined by explicit rules (section 7).
+It is one input to an LLM agent that makes the actual judgement. The agent also reads the news,
+which is fast but sometimes exaggerated, while traffic is slower but shows what ships really do.
+The model's job is to describe the data clearly and with few numbers: the state, how sure it is,
+how traffic compares with normal by ship type, and whether traffic is moving. The agent combines
+that with the news.
 
-Pipeline:
+---
+
+## 2. Architecture
 
 ```
-PortWatch daily transits (2019 to now, per strait)
-  -> Stage 1: seasonal baseline per strait -> daily anomalies -> weekly features
-  -> Stage 2: 3-state hidden Markov model (HMM), fitted unsupervised over 8 straits
-  -> per strait and week: state, probabilities, risk index, outlook, explanation
+IMF PortWatch daily transits per strait, 2019 to now (total, container, tanker)
+  │
+  ├─ 1. Normal traffic per strait and day
+  │     seasonal shape (robust fit on all days) + recent level (median of the last 365 calm days)
+  │
+  ├─ 2. Weekly level = mean daily log(observed / normal)          ← the one model input
+  │
+  ├─ 3. Hidden Markov model, 3 states defined as traffic bands
+  │     Normal ≈ 100% · Reduced ≈ 50% · Closed ≈ 10% of normal
+  │     filtered week by week (no look-ahead)
+  │
+  ├─ 4. Calm weeks = weeks the model is sure are Normal ──┐
+  │                                                        └─► back to 1 until the calm weeks
+  │                                                            stop changing
+  │
+  └─ 5. Per strait: state, probabilities, risk index, traffic vs normal by ship type,
+        4-week trend, early warning, explanation  ──►  agent tool  ──►  LLM (+ news)
 ```
 
----
+### 2.1 Data
+- **Source:** IMF PortWatch `Daily_Chokepoints_Data`, built from AIS ship positions. It has one row
+  per chokepoint per day since 1 Jan 2019, with transit counts by ship type.
+- **Download:** the full history is downloaded and cached for a day in `.cache/strait_risk/`. A
+  failed download falls back to the older cache.
+- **Training straits (8):** Suez, Panama, Bosporus, Bab el-Mandeb, Malacca, Hormuz, Gibraltar,
+  Taiwan. All other chokepoints are scored with the same fitted model.
 
-## 2. Data
+### 2.2 Normal traffic (`strait_risk/baseline.py`, `features.py`)
+For each strait and each series (total, containers, tankers), normal traffic is built from two
+parts, both on `log(transits + 0.5)`:
 
-- **Source:** IMF PortWatch `Daily_Chokepoints_Data`, based on AIS ship positions. One row per
-  chokepoint per day since 1 Jan 2019, with transit counts by ship type (`n_total`, `n_container`,
-  `n_tanker`, `n_dry_bulk`, …) and deadweight `capacity`.
-- **Training straits (8):** Suez, Panama, Bosporus, Bab el-Mandeb, Malacca, Hormuz, Gibraltar, Taiwan.
-  These are busy enough for stable weekly figures.
-- **Kept out of training:** the Cape of Good Hope (it *gains* traffic when the Red Sea is avoided,
-  see section 8.3) and low-traffic straits. Any of the 28 PortWatch chokepoints can still be scored
-  with the fitted model; those outside the training set are flagged "indicative only".
-- **Caching:** full histories are cached for a day in `.cache/strait_risk/`.
+- **Seasonal shape:** an intercept, three yearly sine/cosine pairs and day-of-week effects, fitted
+  with a robust (Tukey biweight) regression on all days. Days far from the fit get zero weight, so
+  long disruptions don't bend it.
+- **Recent level:** the median of the strait's **last 365 calm days**, taken from days at least
+  8 weeks before the week in question. The 8-week gap keeps the first weeks of a shock out of
+  normal. **While a strait is disrupted no new calm days arrive, so its normal stays where it was
+  before the shock.** A long crisis stays a crisis until traffic comes back.
 
----
+Two kinds of strait keep a fixed baseline instead, fitted on the calm windows Jan 2019 – Feb 2020
+and Jul 2021 – May 2023:
+- **The Cape of Good Hope.** It gains traffic when the Red Sea is avoided. Learning that surge as
+  normal would make its later return to normal look like a drop.
+- **Straits with a normal below 20 transits a day.** Too few transits to learn a level from.
 
-## 3. Stage 1: what is "normal", and how far off is this week?
+### 2.3 Weekly input
+`level` = the weekly mean of daily `log(observed + 0.5) − log(normal)`, for total traffic. −0.69
+means half of normal, −2.3 a tenth. Weeks with fewer than 5 days of data are dropped.
 
-### Seasonal baseline
-For each strait and series (total, container, tanker transits), a regression is fitted on **calm
-periods only** (Jan 2019 – Feb 2020 and Jul 2021 – May 2023, i.e. before COVID, after the COVID
-recovery, and before the Panama drought and the Red Sea crisis):
+Container and tanker counts are reported to the agent but are **not** model inputs. Using them
+earlier let ship-type changes decide the state on their own: the Cape was called "Closed" at
+twice its normal traffic, and the Bosporus at 35%.
 
-```
-log(n + 0.5) = intercept + 3 yearly sine/cosine pairs + day-of-week effects
-```
+### 2.4 State model (`strait_risk/hmm.py`, `api.py`)
+- **Three hidden states**, each a band of traffic level with its centre fixed in advance:
+  - Normal: 100% of normal traffic
+  - Reduced: 50%
+  - Closed: 10%
+- **One shared spread for all states,** fitted. Because of this, the state from a week's traffic
+  alone is a plain cut-off:
+  - **Normal above 71%** of normal traffic
+  - **Reduced 22–71%**
+  - **Closed below 22%**
 
-The fit is **robust**: days with residuals above 4 robust standard deviations (e.g. AIS outages) are
-dropped and the model refitted, three times. There is **no trend term**, to avoid extrapolating
-2019–2023 growth into 2026.
+  Less traffic can never give a milder state.
+- **A weekly transition matrix, fitted, with a floor of 0.001 on every change**, so no change is
+  ruled out because the data has never shown it. It gives the model its memory: a single odd week
+  rarely switches the state.
+- **Fitted with EM (Baum–Welch)** over the 8 training straits at once, in plain numpy (about
+  150 lines).
+- **Filtered probabilities:** P(state this week | data up to this week). No future data is used, so
+  a backtest shows what the model could have said at the time.
 
-### Daily anomaly
-`y = log(observed + 0.5) − log(expected)`. A value of −0.69 means half of normal; −2.3 means a tenth.
-The `+0.5` keeps zero-count days defined (important at Hormuz in 2026).
+### 2.5 The calm-week loop
+A week is **calm** if the model gives P(Normal) ≥ 0.9 and no non-Normal week lies within 4 weeks
+either side. Normal traffic depends on the calm weeks, and the calm weeks depend on the model, so
+the fit alternates between them until the calm weeks stop changing:
+- the first pass is a robust fit on all days;
+- from scratch this takes about 6 rounds and 13 seconds;
+- the live system saves the calm weeks in `.cache/strait_risk/calm_weeks.csv` and starts from them
+  the next day: about 2 seconds, one round.
 
-### Weekly features (model inputs)
-| Feature | Definition | Meaning |
-|---|---|---|
-| `level` | weekly mean anomaly of **total** transits, capped at +0.3 | How much traffic is missing |
-| `gap` | weekly mean tanker anomaly − container anomaly | > 0: tankers hold up better than containers (selective avoidance); ≈ 0 or < 0: everyone stops |
+### 2.6 What the agent receives (`assess_chokepoint_risk`)
+Per strait, about 1.9 kB of JSON (up to 6 straits per call):
 
-Weeks with fewer than 5 days of data are dropped.
+| Field | Content |
+|---|---|
+| `state`, `probabilities` | Normal / Reduced / Closed and their filtered probabilities |
+| `risk_index` | 0–100, probability-weighted: Normal 0, Reduced 50, Closed 100 |
+| `weeks_in_state` | Run length of the current state |
+| `traffic_per_day` | Transits per day against normal: total, containers, tankers |
+| `ship_mix` | E.g. "containers at 82% and tankers at 42% of normal (tankers down more)" |
+| `trend` | Last 4 weeks of total, container and tanker traffic as % of normal, and the risk index; `this_week_alone`: state probabilities from the latest week only, without the model's memory |
+| `early_warning` | Evidence built up over recent weeks that traffic is moving toward the next-worse state, in log-odds (a CUSUM); `warning` is true above 1 |
+| `outlook` | Chance of being in the state 4, 8 and 13 weeks from now, plus chance of Closed at 13 weeks |
+| `explanation` | Log-odds of the state against the runner-up = memory term + this week's traffic term |
+| `notes` | State bands (read from the fitted model), data lag, fixed-baseline flag, low-traffic warning |
 
-### Simple rule (Stage 1 result and benchmark)
-`D = 1 − exp(level)` = share of expected traffic missing. Bands: **Normal** < 15%, **Reduced**
-15–40%, **Closed** > 40%. These bands also provide the HMM's starting values.
-
----
-
-## 4. Stage 2: the hidden Markov model
-
-### Model
-- Three hidden states. Each week the strait is in one of them, and the state persists or switches
-  week to week according to a transition matrix `A`.
-- In each state, each feature follows a normal distribution with its own mean and spread
-  (diagonal covariance: features are independent given the state).
-- Fitted with Baum–Welch (EM) over all 8 straits at once. Each strait is a separate sequence, but
-  they **share** the state definitions and the transition matrix.
-- A **sticky prior** (Dirichlet, +20 pseudo-counts on the diagonal of `A`) favours persistence,
-  because there are very few real switches in the data.
-- Starting values come from the Stage 1 bands. **No event dates or labels are used in fitting.**
-- Implemented in plain numpy (`strait_risk/hmm.py`, ~100 lines); no HMM library needed.
-
-### What the model reports
-- **Filtered probabilities** P(state this week | data up to this week). These use no future data,
-  so backtests are honest. (A library's default "smoothed" probabilities would look ahead.)
-- **Risk index 0–100:** probability-weighted severity, Normal = 0, Reduced = 50, Closed = 100.
-- **Outlook:** P(same state in 4/8/13 weeks) = current probabilities × `A^h`.
-- **Typical state length:** 1 / (1 − A_kk) weeks.
-- **Weeks in current state** (run length).
-- **Explanation** (section 6).
-
-### What it learned (unsupervised)
-
-| State | Traffic vs normal | Gap | Typical length | Weeks in data | Interpretation |
-|---|---|---|---|---|---|
-| **Normal** | 100% | −0.04 | ~5 years | 2,887 | — |
-| **Reduced** | 59% | **+0.39** | ~65 weeks | 363 | Selective avoidance: containers leave, tankers keep going more (Red Sea 2024–26) |
-| **Closed** | 5% | −0.59 | ~57 weeks | 38 | Everything stops (Hormuz 2026, Ever Given week) |
-
-The model was not told about "selective avoidance" versus "full stop". It separated them by itself
-through the container–tanker gap, which supports assumption A1 (section 9).
-
-Weekly transition matrix (row = this week, column = next week):
-
-|  | Normal | Reduced | Closed |
-|---|---|---|---|
-| **Normal** | 0.996 | 0.003 | 0.001 |
-| **Reduced** | 0.015 | 0.985 | 0.000 |
-| **Closed** | 0.018 | 0.000 | 0.982 |
-
----
-
-## 5. Validation
-
-Historical episodes are used **only after fitting**, to compare the model's states with real
-history (external validation).
-
-| Episode | Strait | Expected | Result |
-|---|---|---|---|
-| Ever Given blockage, Mar 2021 | Suez | Brief Closed, then Normal | Closed exactly 1 week (20 transits/day vs 61), Normal the next week ✓ |
-| Drought limits, 2023–24 | Panama | Reduced | Reduced 25 of 62 weeks, from about Nov 2023 when caps were tightest; partial ✓ |
-| Houthi attacks, Nov 2023 → | Bab el-Mandeb | Reduced/Closed, persistent | Reduced 152 weeks, never Closed; flagged 35 days after the first attacks ✓ |
-| Houthi attacks, Nov 2023 → | Suez | Reduced, persistent | Reduced 150 weeks; flagged after 49 days ✓ |
-| Israel–Iran war, Jun 2025 | Hormuz | No traffic effect: Normal | Normal ✓ |
-| Winter dip, Nov 2025 – Jan 2026 | Hormuz | Open question | Normal (the simple rule says Reduced) |
-| Closure, Mar 2026 → | Hormuz | Closed, persistent | Closed within 1 week, 37 of 38 weeks ✓ |
-
-**False alarms:** in calm periods, 0.6% of 1,280 strait-weeks were not called Normal by the HMM,
-against 9.5% for the simple rule. Persistence filters out one-week blips.
-
-### Current state (week ending 15 Nov 2026)
-
-| Strait | Transits/day vs normal | State | Risk |
-|---|---|---|---|
-| Hormuz | 2.3 vs 75.2 (3%) | Closed | 100 |
-| Bab el-Mandeb | 25.6 vs 61.5 (42%) | Reduced | 50 |
-| Bosporus | 48.6 vs 102.3 (47%) | Reduced | 50 |
-| Suez | 46.1 vs 61.9 (75%) | Reduced (borderline, held mostly by memory) | 49 |
-| Panama, Malacca, Gibraltar, Taiwan | — | Normal | 0 |
-| Cape of Good Hope | 75.0 vs 42.5 (+75%) | Normal (diversion surge, see 8.3) | 0 |
-
-**Bosporus** was found by the model without prompting: traffic has declined since June 2026 and held
-at about half of normal since September, across all ship types, with dry bulk down most (~60%). The
-engine-failure suspension in October 2026 shows only as a one-day dip (16 and 20 transits on 14–15 Oct)
-and does not explain it. The cause is not established; a Black Sea-related cause is plausible but
-unconfirmed.
-
----
-
-## 6. Explainability
-
-The model is small enough to be read directly, so it is not a black box.
-
-1. **States are readable:** each is a mean traffic level and gap that convert to "% of normal"
-   (table in section 4).
-2. **Each week is explainable term by term.** With diagonal covariance the log-odds of a state against
-   Normal split exactly into:
-
-   `log-odds = memory term + level term + gap term`
-
-   - **Memory term:** what last week's state and `A` imply (the model's inertia).
-   - **Feature terms:** how strongly each feature favours the state this week.
-
-   Example, Bab el-Mandeb, latest week: Reduced vs Normal = +33.1 = memory +4.2, level +18.6, gap +10.3.
-   Example, Suez: +3.6 = memory +3.7, level +1.3, gap −1.4. Its "Reduced" call rests almost entirely
-   on the previous weeks.
-3. **One headline number:** the risk index, always reported next to the raw counts it rests on.
-4. **The model explains the state, not the cause.** Why ships stopped is not in transit data; news
-   provides that.
-
----
-
-## 7. How it is used
-
-### As a library
-```python
-from strait_risk import assess, assess_many, weekly_table
-assess("hormuz")            # dict: state, probabilities, risk index, traffic vs normal,
-                            # outlook, explanation, notes, 52-week series for charts
-weekly_table("Suez Canal")  # full annotated weekly history (DataFrame)
-```
-Fitted on first use (~9 s including download), then cached in memory and refitted daily. Thread-safe.
-
-### As an agent tool
-`assess_chokepoint_risk(chokepoints=[...])`, up to 6 per call. The system prompt combines it with news
-using these rules:
+### 2.7 How the agent combines it with news
+The system prompt (`agent/core.py`) gives the agent these rules. The rule that every number must
+come from a tool result is unchanged.
 
 | News | Model | Reading |
 |---|---|---|
 | "Closed" | Closed | Confirmed closure |
-| "Closed" | Normal/Reduced | Too recent for the data, or only partial: treat as closed for decisions now, and say the data does not show it yet |
-| Nothing | Reduced/Closed | Unexplained change: flag it (possible data issue) |
-| "Reopened" | Still Reduced/Closed | Formally open, ships not back yet |
-
-Plus: a one-day incident in the news does not explain a change lasting weeks. Every number the agent
-quotes still comes from a tool result.
-
-### Validation report
-`python -m strait_risk` prints the fitted states, current states, explanations and the episode table.
+| "Closed" | Normal or Reduced | Read the trend and early warning. Traffic falling or a warning on: the data is catching up with a real closure. Traffic steady: ships are not (yet) acting on the claim. The agent judges which. |
+| Nothing | Reduced or Closed | Unexplained change: flag it (possible data issue) |
+| "Reopened" | Still Reduced or Closed | Formally open, ships not back yet |
 
 ---
 
-## 8. Design decisions made from the data (deviations from the plan)
+## 3. What is fitted, and what is not
 
-### 8.1 Features reduced to level and gap
-The plan had four inputs (container level, gap, ship size, volatility). Variant runs showed:
-- **Volatility** turned the worst state into "bad-weather week": typhoon weeks in the Taiwan Strait and
-  storm or one-way-traffic weeks at the Bosporus were called the worst state.
-- **Ship size** used up a state to separate slightly-above-normal weeks from normal ones.
-- **Container-only level** missed the Panama drought and the Bosporus decline. **Total** traffic
-  catches both while still separating the Red Sea from Hormuz.
+**No event dates, event labels or validation episodes are used anywhere in the model.** It has
+never been told that a Red Sea crisis or a Hormuz closure happened.
 
-Size and volatility are still computed and shown for each state, but not used as inputs.
+| Part | How it is set |
+|---|---|
+| State centres (100 / 50 / 10% of normal) | **Fixed in advance**: round numbers meaning "normal", "half", "a tenth". Not tuned; moving Reduced to 60% would flag the Red Sea sooner, and was deliberately not done. |
+| Spread of the states, transition probabilities | Fitted by EM on traffic alone, no labels |
+| Seasonal shape and recent level of normal traffic | Fitted per strait on traffic alone |
+| Calm weeks | Chosen by the model itself (P(Normal) ≥ 0.9) |
+| Settings: 0.9, 4-week buffer, 8-week gap, 365 days, 20 transits/day, warning threshold 1, transition floor 0.001 | Set once, by reasoning about what they mean; not searched for the best result on the episodes |
 
-### 8.2 States renamed
-The plan's Normal / Stressed / Disrupted became **Normal / Reduced / Closed**, named after what the
-fitted states actually contain.
-
-### 8.3 Above-normal traffic capped (the Cape of Good Hope problem)
-Without a cap, the Cape of Good Hope, whose traffic rose to +75% of normal when ships diverted from the
-Red Sea, was scored **Closed** (P = 0.97) from January 2024 onward. Why:
-
-- A Gaussian state scores a week by how many spreads it lies from the state's centre. Normal is narrow
-  (sd 0.14) and Closed is wide (sd 0.91).
-- The Cape's level of +0.56 was 4.0 spreads from Normal and 3.7 from Closed. The two states found it
-  about equally implausible (log-likelihood −7.5 against −7.6).
-- The model has no notion of direction: "far above normal" and "far below normal" both just look far.
-- The gap (−0.34) was slightly closer to Closed, which tipped the near-tie.
-- Persistence then held it: Closed for 147 of the following 150 weeks.
-
-**Fix:** the level input is capped at +0.3 (about 35% above normal), so above-normal traffic counts as
-normal. The Cape now scores clearly Normal (−2.2 against −12.6), and the validation results did not
-change.
-
-### 8.4 Robust baseline instead of event-based exclusions
-The baseline excludes outlier days automatically instead of using a hand-made list of event dates,
-which keeps event knowledge out of the model.
+One caveat, stated plainly: **the design itself** (traffic bands, a learned normal, which straits
+keep the fixed baseline) was developed in late 2026 by people who knew these episodes, and was
+checked against them. The real-time replay in section 4 shows that the *parameters* need no
+knowledge of the future. It does not make the design choices independent of hindsight.
 
 ---
 
-## 9. Assumptions
+## 4. Performance on the test cases
+
+### 4.1 How it is tested
+- **Real-time replay** (`eval/strait_case_studies.py`). For each week of an event, everything is
+  refitted on data **up to that week only**: normal traffic, calm weeks, the state model. The model
+  then says what it would have said that week. Nothing from later weeks is used, and the model
+  never sees how an event turns out.
+- **What is not simulated:** PortWatch's publication delay of a few days. In practice each answer
+  would be available a few days after the week ends.
+- **Consistency check:** the replayed states match today's full-history states in **all 49
+  replayed strait-weeks**. Seeing the future doesn't change what the model says about the past.
+
+The tables below are from the replay. "Alone P(R)" means P(Reduced) from that week's traffic
+only, without the model's memory. "Evidence" is the early-warning value, with the warning on
+above 1.
+
+### 4.2 Bab el-Mandeb: Red Sea crisis, 2023–24
+Houthi forces seized the *Galaxy Leader* on 19 Nov 2023 and attacked shipping in the following
+weeks. Major container lines paused Red Sea transits in mid-December.
+
+| Week ending | Traffic | Containers | Tankers | Alone P(R) | Evidence → Reduced | P(Reduced) | State |
+|---|---|---|---|---|---|---|---|
+| 19 Nov 2023 | 103% | 115% | 96% | 0.00 | 0 | 0.00 | Normal |
+| 3 Dec | 100% | 87% | 111% | 0.00 | 0 | 0.00 | Normal |
+| 17 Dec | 98% | 77% | 105% | 0.00 | 0 | 0.00 | Normal |
+| **24 Dec** | **76%** | **21%** | 82% | 0.02 | 0 | 0.00 | Normal |
+| 31 Dec | 72% | 22% | 82% | 0.37 | 0 | 0.00 | Normal |
+| **7 Jan 2024** | 62% | 26% | 65% | 1.00 | 8.5 | **0.96** | **Reduced** |
+| 21 Jan | 52% | 20% | 52% | 1.00 | 36.7 | 1.00 | Reduced |
+| 4 Feb | 47% | 25% | 43% | 1.00 | 84.8 | 1.00 | Reduced |
+
+**What it shows:**
+- For five weeks after the first attack, traffic was normal; no traffic model could have flagged
+  it.
+- In the week ending 24 December, container traffic collapsed to 21% of normal, and total traffic
+  fell to 76%.
+- **The model called Bab el-Mandeb Reduced two weeks after traffic started to fall**, with
+  P = 0.96. The week before, this-week-alone P(Reduced) was already 0.37, which the agent sees in
+  `trend`.
+- It has stayed **Reduced for 153 weeks** since, at 44% of normal traffic on average, and was never
+  called Closed. That matches what happened: the strait was dangerous and largely avoided, but
+  never shut.
+- **Today** (week ending 6 Dec 2026): Reduced, risk 50, traffic 39% of normal (30.0 against 76.7
+  transits per day).
+
+### 4.3 Suez: Red Sea crisis, and the Ever Given
+Suez sits at the other end of the Red Sea route, so the crisis reached it as a gradual fall rather
+than a sudden one: some ships still came from the Mediterranean side or from Red Sea ports.
+
+| Week ending | Traffic | Containers | Tankers | Alone P(R) | Evidence → Reduced | P(Reduced) | State |
+|---|---|---|---|---|---|---|---|
+| 17 Dec 2023 | 106% | 91% | 109% | 0.00 | 0 | 0.00 | Normal |
+| 24 Dec | 96% | 67% | 90% | 0.00 | 0 | 0.00 | Normal |
+| **31 Dec** | **83%** | 51% | 83% | 0.00 | 0 | 0.00 | Normal |
+| 7 Jan 2024 | 76% | 50% | 78% | 0.01 | 0 | 0.00 | Normal |
+| 14 Jan | 71% | 54% | 60% | **0.66** | 0.7 | 0.01 | Normal |
+| 21 Jan | 73% | 53% | 71% | 0.19 | 0 | 0.00 | Normal |
+| **28 Jan** | 62% | 43% | 59% | 1.00 | 8.4 | **0.96** | **Reduced** |
+| 11 Feb | 63% | 42% | 53% | 1.00 | 27.7 | 1.00 | Reduced |
+
+**What it shows:**
+- Total traffic fell from 96% to about 71–76% over three weeks, then to 62%.
+- **The model called Suez Reduced four weeks after traffic started to fall.** The slow part is the
+  plateau at 71–76%: right at the 71% cut-off, so each week added almost no evidence.
+- During the plateau, the signals the agent sees did move. Containers were at about half of normal
+  from 31 December, and this-week-alone P(Reduced) reached 0.66 on 14 January.
+- In the real-time replay the early warning did **not** fire before the state changed: its
+  evidence peaked at 0.7, below the threshold of 1. Seen with full history, it is just over 1 on
+  14 and 21 January.
+- **Suez has been Reduced for 150 weeks**, at 54% of normal on average. Today: Reduced, risk 50,
+  traffic 62% of normal (47.6 against 77.1 per day).
+- **The Ever Given blockage (23–29 Mar 2021)** shows as one week at 39% of normal in the week
+  ending 28 March. It was called **Reduced**, not Closed, and Normal the following week. The
+  6-day blockage only partly fills one calendar week, so the weekly figure doesn't reach the
+  Closed band.
+
+### 4.4 Hormuz: no false alarm in 2025, closure in 2026
+
+**Israel–Iran war, 13–24 June 2025.** Despite the war, ships kept passing. The model stayed
+**Normal** throughout: traffic 101–108% of normal in the war weeks, P(Reduced) 0.00 every week. A model that reacted
+to headlines would have raised a false alarm; this one reports what ships did.
+
+**Winter dip, Nov 2025 – Jan 2026.** Traffic dipped to as low as about 69% of normal. The model
+stayed **Normal** (largest P(Reduced) 0.01): a moderate dip lasting weeks isn't treated as a
+disruption.
+
+**Closure, from about 1 March 2026:**
+
+| Week ending | Traffic | Containers | Tankers | Alone P(Closed) | P(Closed) | State |
+|---|---|---|---|---|---|---|
+| 22 Feb 2026 | 124% | 126% | 123% | 0.00 | 0.00 | Normal |
+| 1 Mar | 100% | 83% | 97% | 0.00 | 0.00 | Normal |
+| **8 Mar** | **3%** | 1% | 1% | 1.00 | **1.00** | **Closed** |
+| 15 Mar | 3% | 5% | 1% | 1.00 | 1.00 | Closed |
+| 5 Apr | 6% | 4% | 5% | 1.00 | 1.00 | Closed |
+
+**The model called Hormuz Closed in the first week the traffic fell, with P = 1.00.** In the
+replay, the model fitted on data up to 8 March 2026 had **never seen a closure of any kind**:
+before March 2026 it had called no week at any training strait Closed. The closest was the Ever
+Given week, which it called Reduced. It still
+recognised a fall to 3% as Closed, because the Closed state is defined as "about a tenth of
+normal" rather than learned from examples.
+
+**Partial reopening, June–July 2026:**
+
+| Week ending | Traffic | Containers | Tankers | State |
+|---|---|---|---|---|
+| 21 Jun | 13% | 6% | 8% | Closed |
+| 28 Jun | **33%** | 19% | 26% | **Reduced** |
+| 5 Jul | **25%** | 11% | 25% | **Reduced** |
+| 12 Jul | 15% | 9% | 12% | Closed |
+| 26 Jul | 4% | 1% | 2% | Closed |
+
+Traffic rose to a quarter or a third of normal for two weeks, then fell back. The model followed it
+both ways, in real time. An earlier version could not do this: it had learned that Closed → Reduced
+never happens.
+
+**Overall:**
+- Closed for 16 weeks, Reduced for 2 weeks, then Closed again for 22 weeks, at 4–6% of normal.
+- **Today:** Closed, risk 100, traffic 4% of normal (2.7 against 67.7 transits per day).
+- The chance of still being Closed in 13 weeks is put at 79%. That figure assumes memoryless
+  regimes and is a rough indication only.
+
+### 4.5 Summary of the test cases
+
+| Event | Traffic starts to fall | Model's state changes | Delay after traffic falls | Duration and level |
+|---|---|---|---|---|
+| Red Sea, Bab el-Mandeb | week ending 24 Dec 2023 | 7 Jan 2024 → Reduced | 2 weeks | Reduced 153 weeks, 44% of normal |
+| Red Sea, Suez | week ending 31 Dec 2023 | 28 Jan 2024 → Reduced | 4 weeks | Reduced 150 weeks, 54% of normal |
+| Hormuz closure | week ending 8 Mar 2026 | 8 Mar 2026 → Closed | same week | Closed 38 of 40 weeks, 4–6% of normal |
+| Hormuz partial reopening | week ending 28 Jun 2026 | 28 Jun → Reduced, 12 Jul → Closed | same week | — |
+| Israel–Iran war, Hormuz | — (no fall) | stayed Normal | — | no false alarm |
+
+Measured from the first attack on 19 November instead, Bab el-Mandeb was flagged after 49 days and
+Suez after 70. Five of those weeks were before any traffic change. During that time only the news
+can tell the agent something, which is why the agent reads both.
+
+### 4.6 Other checks
+
+| Check | Result |
+|---|---|
+| False alarms: training-strait weeks in the 2019–23 calm windows not called Normal | 0.2% of 1,280 (a simple threshold rule: 3.0%) |
+| Early warning on in calm Normal weeks | 0.5% at the 8 training straits, about 2% across all 28 |
+| Leave one strait out: refit without a training strait, then score it as unseen | Same state as the full fit in 99.8–100% of weeks, for each of the 8 |
+| Cape of Good Hope during the diversion surge, 2024–25 (164–239% of normal) | Normal in all 105 weeks |
+| Panama drought, 2023–24 | Reduced in 18 of 62 weeks (mid-Dec 2023 to mid-Apr 2024) |
+| Bosporus, unexplained drop since June 2026 | Reduced (35–50% of normal); cause not established |
+| Kerch Strait since Mar 2022 (war) | Closed 186 weeks, Reduced 63; the old fixed windows wrongly treated 2022–23 as calm |
+| COVID, 2020 | Normal at Panama |
+
+---
+
+## 5. Explainability
+
+The model is small enough to read directly:
+
+- **States are traffic bands** with fixed meanings, so "Reduced" always means roughly 22–71% of
+  normal traffic.
+- **Each week's state splits exactly into two terms:** a memory term, what the previous weeks
+  imply, and this week's traffic term. They are reported against the runner-up state. Example,
+  Suez today: Reduced vs Normal = +8.4 = memory +4.3 + traffic +4.0.
+- **The risk index is always reported next to the raw counts** it rests on.
+- **The model explains the state, not the cause.** Why ships stopped is not in transit data; the
+  news provides that.
+
+---
+
+## 6. Assumptions
 
 | # | Assumption | Status |
 |---|---|---|
-| A1 | **Ship types decide differently.** Container lines reroute as whole fleets (liner schedules, alliance decisions, high cargo value); tankers and bulkers decide ship by ship on the spot market. | Supported: the model found a Reduced state with tankers holding up better (gap +0.39), and a Closed state where all types stop. |
-| A2 | Calm periods (2019, mid-2021 to mid-2023) represent normal seasonal traffic for each strait. | Reasonable, but normal levels may have drifted since (section 10). |
-| A3 | Regimes are persistent and switch as a Markov chain (memoryless). | Persistence fits well; memorylessness does not fit closures (section 10). |
-| A4 | After expressing traffic relative to each strait's own normal, all straits share the same three states. | Works for the training straits; Hormuz and the Red Sea separate cleanly. Not tested by leaving one strait out. |
-| A5 | AIS-based transit counts are a usable proxy for real traffic. | Generally yes; weaker in the Gulf (section 10). |
-| A6 | Above-normal traffic is not a risk signal at that strait. | Design choice (section 8.3). Diversion surges are risk evidence for *another* strait. |
-| A7 | Weekly averages are the right resolution. | Trades 1–2 weeks of lag for much less noise and fewer false alarms. |
+| A1 | Total traffic relative to each strait's own normal is a sufficient signal of how open a strait is | Works on all test cases. Ship-type changes are reported but not used for the state (section 2.3). |
+| A2 | Each strait's recent calm traffic is its normal | Holds when disruptions are clear; a slow decline that stays in the Normal band is learned as normal |
+| A3 | Regimes are persistent and switch as a Markov chain (memoryless) | Persistence fits well; memorylessness doesn't fit closures of very different lengths |
+| A4 | All straits share the same three states once traffic is relative to normal | Supported: leaving one strait out changes at most 0.2% of its weeks |
+| A5 | AIS-based transit counts are a usable proxy for real traffic | Generally yes; weaker in the Gulf (section 7) |
+| A6 | Above-normal traffic is not a risk signal at that strait | Built in: above-normal traffic is nearest to Normal. Diversion surges are evidence for another strait. |
+| A7 | Weekly averages are the right resolution | Trades a few days of lag for much less noise and fewer false alarms |
 
 ---
 
-## 10. Limitations
+## 7. Limitations
 
 **Method**
-- **Design chosen while looking at the test cases.** Features and the level cap were chosen after
-  seeing results on the validation episodes. This amounts to tuning on the test set, so the
-  validation table is optimistic. A clean test would freeze the design and evaluate on a held-out
-  period or strait.
-- **Few episodes.** The transition probabilities rest on a handful of switches. Off-diagonal values
-  (e.g. Normal → Closed = 0.001) are rough.
-- **Memoryless durations.** The Closed state mixes a 6-day blockage with a 9-month closure, so its
-  single typical length (~57 weeks) fits neither. The outlook figures (e.g. 79% that Hormuz is still
-  Closed in 13 weeks) are rough indications.
-- **A state is always assigned.** A Gaussian HMM gives some state to every input, even an unusual one.
-  Outside the training range the widest state tends to win, regardless of meaning (section 8.3). There
-  is currently no "no state fits well" warning.
-- **Probabilities are not calibrated.** With so few episodes they cannot be checked against real
-  frequencies. They are model-based confidence, and are often near 0 or 1.
-- **Extreme explanation values.** Because Normal is narrow, a 97% traffic drop gives log-odds of +360.
-  The ranking of evidence terms is meaningful; the magnitudes are not.
+- **Design developed with hindsight.** See section 3. The parameters are fitted without event
+  knowledge, and the replay confirms they need none. The design choices were made by people who
+  knew these episodes.
+- **Gradual drops are slow to flag.** A fall that sits near the 71% cut-off adds little evidence
+  each week (Suez: four weeks). The trend and this-week-alone probability show it earlier, and
+  the early warning sometimes does.
+- **Short blockages can read as Reduced:** the Ever Given filled only part of a calendar week.
+- **Few episodes.** Transition probabilities rest on a handful of real switches. The probabilities
+  and outlooks are model-based confidence, not calibrated frequencies.
+- **Memoryless durations.** One Closed state covers a week-long blockage and a months-long closure,
+  so its typical length (about 54 weeks) fits neither.
 
 **Data**
-- **Lag:** PortWatch publishes with a few days' delay, and weekly aggregation adds up to a week. The
-  model cannot see the first 1–2 weeks of an event.
-- **AIS limits:** ships sailing "dark" (AIS off) are not counted, and GPS jamming in the Gulf distorts
-  positions. Real Hormuz traffic may be somewhat above the recorded ~3/day. Ship-to-ship transfers at
-  anchorages outside the strait are not transits and are not counted.
-- **Aggregate counts only:** no flag, owner or cargo origin, so selective avoidance by ownership
-  (e.g. Israel- or US-linked ships avoiding the Red Sea) can only be inferred indirectly through the
-  type mix.
-- **Baseline age:** normal levels are fitted on 2019–2023 without a trend. Structural change since
-  then (fleet growth, new trade patterns) is read as anomaly.
-- **Low-traffic straits:** few daily transits make weekly figures noisy. Hormuz containers in 2026
-  are often 0 or 1 a day.
+- **Lag:** PortWatch publishes with a few days' delay, and the model works on whole weeks.
+- **AIS limits:** ships sailing "dark" are not counted, and GPS jamming distorts positions in the
+  Gulf.
+- **Counts only:** no flag, owner or cargo, so avoidance by ownership can't be seen directly.
+- **Low-traffic straits** use the fixed 2019–23 baseline and are noisy.
 
 **Scope**
-- **Not a forecast of events.** The model says what traffic is doing and how persistent that has
-  historically been, not whether a conflict will start or end.
-- **Physical vs security causes look similar.** Panama's drought and the Red Sea's attacks both appear
-  as Reduced. Ship size could separate them but is not used (section 8.1).
-- **Unexplained detections need checking.** The Bosporus decline is real in the data, but its cause
+- **Not a forecast.** It says what traffic is doing, not whether a conflict will start or end.
+- **Causes look alike:** a drought (Panama) and attacks (Red Sea) both show as Reduced.
+- **Unexplained detections need checking:** the Bosporus drop is real in the data, but its cause
   is unknown.
 
 ---
 
-## 11. Possible next steps
+## 8. Possible next steps
 
-- Freeze the design and evaluate on a held-out period or strait (leave one strait out).
-- Add a "no state fits well" flag when even the best state's likelihood is very low.
-- Report diversion (Cape of Good Hope surge) as evidence of Red Sea risk in a combined score (Stage 4).
-- Add changepoint detection (CUSUM or Bayesian online) for faster onset alerts (Stage 3).
-- Test a state-length model that is not memoryless (hidden semi-Markov) once more episodes exist.
-- Measure how much each ship type leads or lags at onset, as a direct test of A1.
+- **An intermediate "Strained" state** (about 75% of normal), so gradual drops like Suez's are
+  flagged sooner.
+- **An early warning per ship type:** containers fell to 21% at Bab el-Mandeb a week before the
+  state changed.
+- **Daily rather than weekly updates**, to save a few days.
+- **A state-length model that isn't memoryless** (hidden semi-Markov), once more episodes exist.
+- **Simulate PortWatch's publication delay** in the replay, for exact real-time timing.

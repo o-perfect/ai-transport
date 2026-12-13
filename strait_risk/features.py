@@ -26,22 +26,48 @@ def calm_mask(index):
     return m
 
 
-def _design(index):
-    """Intercept + 3 yearly Fourier harmonics + day-of-week dummies (no trend)."""
+T0 = pd.Timestamp("2019-01-01")  # origin of the trend term
+
+
+def _design(index, trend=False):
+    """Intercept + 3 yearly Fourier harmonics + day-of-week dummies (+ linear trend
+    in years, if asked)."""
     doy = index.dayofyear.to_numpy() / 365.25
     cols = [np.ones(len(index))]
     for k in (1, 2, 3):
         cols += [np.sin(2 * np.pi * k * doy), np.cos(2 * np.pi * k * doy)]
     dow = index.dayofweek.to_numpy()
     cols += [(dow == d).astype(float) for d in range(1, 7)]
+    if trend:
+        cols.append((index - T0).days.to_numpy() / 365.25)
     return np.column_stack(cols)
 
 
-def expected(index, y, calm):
+def _biweight(X, y, use, c=4.685, n_iter=30):
+    """Tukey biweight regression: days far from the fit get zero weight, so a long
+    disruption (up to about half the data) does not pull the fit towards it."""
+    beta, *_ = np.linalg.lstsq(X[use], y[use], rcond=None)
+    for _ in range(n_iter):
+        r = y[use] - X[use] @ beta
+        s = 1.4826 * np.median(np.abs(r - np.median(r)))
+        u = r / (c * s)
+        w = np.where(np.abs(u) < 1, (1 - u ** 2) ** 2, 0.0)
+        sw = np.sqrt(w)
+        new, *_ = np.linalg.lstsq(X[use] * sw[:, None], y[use] * sw, rcond=None)
+        if np.allclose(new, beta, atol=1e-8):
+            break
+        beta = new
+    return beta
+
+
+def expected(index, y, calm, trend=False, robust=False):
     """Fit the baseline on calm days, robustly: drop days with residuals > 4 robust
-    standard deviations and refit, so stray AIS outages do not bend "normal"."""
-    X = _design(index)
+    standard deviations and refit, so stray AIS outages do not bend "normal".
+    robust=True uses a biweight regression instead, for fits on all days."""
+    X = _design(index, trend)
     use = calm & np.isfinite(y)
+    if robust:
+        return X @ _biweight(X, y, use)
     for _ in range(3):
         beta, *_ = np.linalg.lstsq(X[use], y[use], rcond=None)
         resid = y - X @ beta
@@ -50,13 +76,53 @@ def expected(index, y, calm):
     return X @ beta
 
 
-def daily(df):
-    """Daily log-anomalies (observed vs expected) per series."""
-    calm = calm_mask(df.index)
+def recent_level(index, resid, calm, last_k=365, gap=56, min_days=60):
+    """Recent normal level, per week: the median residual over the last `last_k`
+    calm days that end at least `gap` days before the week, however far back.
+
+    While a strait is disrupted no new calm days arrive, so the level stays where
+    it was before the shock instead of learning the shock as normal. The gap keeps
+    the first weeks of a shock out of it. Weeks before `min_days` calm days exist
+    (the start of the data) get the first level that can be computed."""
+    days = (index - index[0]).days.to_numpy()
+    ok = np.flatnonzero(calm & np.isfinite(resid))
+    week_end = days + (6 - index.dayofweek.to_numpy()) % 7
+    ends, inverse = np.unique(week_end, return_inverse=True)
+    stop = np.searchsorted(days[ok], ends - gap, side="right")  # calm days before each week's gap
+    level = np.full(len(ends), np.nan)
+    for i, j in enumerate(stop):
+        if j >= min_days:
+            level[i] = np.median(resid[ok[max(0, j - last_k):j]])
+    have = ~np.isnan(level)
+    if not have.any():
+        return np.zeros(len(index))
+    level[:np.argmax(have)] = level[have][0]  # stop only grows, so later weeks always have one
+    return level[inverse]
+
+
+def daily(df, calm=None, trend=False, robust=False, local=False, level_calm=None,
+          seasonal_all=False):
+    """Daily log-anomalies (observed vs expected) per series.
+
+    calm: boolean array of days to fit normal on (default: the CALM windows).
+    trend: add a linear trend to the baseline. robust: biweight fit (for a first
+    pass on all days). local: add the recent normal level (see recent_level),
+    learned from level_calm days (default: calm). seasonal_all: fit the seasonal
+    shape robustly on all days instead of the calm ones (calm then only sets the
+    level), so a calm set from one season cannot bend it."""
+    if calm is None:
+        calm = calm_mask(df.index)
+    if level_calm is None:
+        level_calm = calm
     out = pd.DataFrame(index=df.index)
     for col in ("n_total", "n_container", "n_tanker"):
         y = np.log(df[col].to_numpy(float) + 0.5)
-        fit = expected(df.index, y, calm)
+        if seasonal_all:
+            fit = expected(df.index, y, np.ones(len(y), bool), trend, robust=True)
+        else:
+            fit = expected(df.index, y, calm, trend, robust)
+        if local:
+            fit = fit + recent_level(df.index, y - fit, level_calm)
         out[col] = y - fit
         # Undo the +0.5 offset; near-empty straits (Bering in winter) would go below zero.
         out[col + "_expected"] = np.maximum(np.exp(fit) - 0.5, 0.0)
@@ -87,7 +153,7 @@ def weekly(day):
     # Excess volatility: day-to-day spread of total traffic beyond what pure
     # counting noise (Var log n ~ 1/n) would give at that traffic level.
     var = g["n_total"].var()
-    noise = g["n_total_obs"].apply(lambda s: np.mean(1 / (s.dropna() + 0.5)) if s.notna().any() else np.nan)
+    noise = (1 / (day["n_total_obs"] + 0.5)).resample("W-SUN").mean()
     w["vol"] = np.sqrt(np.maximum(0, var - noise))
     w["obs_total"] = g["n_total_obs"].mean()
     w["exp_total"] = g["n_total_expected"].mean()

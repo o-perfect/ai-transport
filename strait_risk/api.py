@@ -17,12 +17,14 @@ from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 import pandas as pd
 
-from . import data, features
+from . import baseline, data, features
 from .hmm import STATES, DiagGaussianHMM
 
 SEVERITY = np.array([0, 50, 100])  # risk index = probability-weighted severity, 0-100
 MAX_AGE_HOURS = 24
 HORIZONS = (4, 8, 13)
+TREND_WEEKS = 4
+WARNING_EVIDENCE = 1.0  # built-up log-odds; above it in about 2% of calm strait-weeks (0.5% at the 8 main straits)
 MIN_EXPECTED_FOR_SHARE = 1.0  # transits/day; below this a % of normal is not reported
 # What each state means, fixed in advance rather than fitted: total traffic as a
 # share of normal for the season. Fitting them gave a "Closed" state that only
@@ -33,7 +35,8 @@ SOURCE = "IMF PortWatch Daily_Chokepoints_Data (AIS); 3-state HMM fitted on 8 bu
 METHOD_NOTES = [
     "Data-based nowcast: weekly averages, so it lags real events by about 1-2 weeks "
     "(PortWatch delay plus weekly aggregation), and gradual drops take longer to flag. "
-    "Recent news can be ahead of it.",
+    "Recent news can be ahead of it. 'Normal' traffic is the strait's own recent calm "
+    "traffic for the season, held at its pre-disruption level while the strait is disrupted.",
     "Durations and outlooks assume memoryless regimes and rest on few past episodes: rough.",
 ]
 
@@ -47,20 +50,32 @@ def state_bands(model):
             + "). States persist, so one week across a cut-off may not change the state yet.")
 
 
+TREND_NOTE = ("trend: the last 4 weeks, oldest first, as % of normal by ship type; this_week_alone gives "
+              "the state probabilities from the latest week's traffic only, without the model's memory of "
+              "earlier weeks: it reacts at once but is noisy. early_warning: evidence built up over recent "
+              f"weeks that traffic is moving toward the next-worse state ('toward'), in log-odds, 0 = none; "
+              f"warning is true above {WARNING_EVIDENCE:g}, which happens in about 2% of calm weeks. Both can "
+              "show a change before the state does.")
+
+
 def method_notes(model):
-    return [METHOD_NOTES[0], state_bands(model), METHOD_NOTES[1]]
+    return [METHOD_NOTES[0], state_bands(model), METHOD_NOTES[1], TREND_NOTE]
 
 _lock = threading.Lock()
 _cache = {}  # model, weeks (by strait name), fitted_at
 
 
 # --- pipeline ------------------------------------------------------------------
-def build(names, refresh=False):
-    """Weekly feature tables for the given chokepoint names."""
+def load(names, refresh=False):
+    """Daily PortWatch tables for the given chokepoint names."""
     age = 0 if refresh else MAX_AGE_HOURS
     with ThreadPoolExecutor(max_workers=8) as pool:
-        dfs = list(pool.map(lambda n: data.load(data.CHOKEPOINTS[n], max_age_hours=age), names))
-    return {n: features.weekly(features.daily(df)) for n, df in zip(names, dfs)}
+        return dict(zip(names, pool.map(lambda n: data.load(data.CHOKEPOINTS[n], max_age_hours=age), names)))
+
+
+def build(names, refresh=False):
+    """Weekly feature tables on the fixed 2019-23 baseline (no learned calm weeks)."""
+    return {n: features.weekly(features.daily(df)) for n, df in load(names, refresh).items()}
 
 
 def annotate(model, w):
@@ -73,7 +88,25 @@ def annotate(model, w):
     w["risk"] = post @ SEVERITY
     run = (w["hmm_state"] != w["hmm_state"].shift()).cumsum()
     w["weeks_in_state"] = w.groupby(run).cumcount() + 1
+    # This week's traffic alone, without the model's memory: reacts at once, but noisy.
+    lp = model.log_emission_parts(w[features.FEATURES].to_numpy()).sum(-1)
+    alone = np.exp(lp - lp.max(1, keepdims=True))
+    alone /= alone.sum(1, keepdims=True)
+    for k, s in enumerate(STATES):
+        w["alone_" + s] = alone[:, k]
+    # Built-up evidence (a CUSUM of weekly log-likelihood ratios) that traffic is
+    # moving toward the next-worse state: grows while weeks look worse, decays to 0.
+    for k in (1, 2):
+        w["evidence_" + STATES[k]] = _cusum(lp[:, k] - lp[:, k - 1])
     return w
+
+
+def _cusum(llr):
+    out, s = np.zeros(len(llr)), 0.0
+    for t, x in enumerate(llr):
+        s = max(0.0, s + x)
+        out[t] = s
+    return out
 
 
 def fit(weeks):
@@ -88,14 +121,40 @@ def fit(weeks):
     return model
 
 
+def _learn(raw, model=None, saved=None):
+    """Alternate between calm weeks and normal traffic until the calm weeks stop
+    changing (see strait_risk.baseline). With model None the pooled HMM is refitted
+    every round on the training straits in raw; otherwise it is kept fixed (to
+    score a strait outside the pool). Starts from the saved calm weeks if any.
+    Returns (model, weekly tables, calm weeks of the learned straits, rounds)."""
+    pooled = model is None
+    saved = baseline.load_saved() if saved is None else saved
+    learned = [n for n in raw if not baseline.fixed_baseline(n, raw[n])[0]]
+    used = {n: saved.get(n) for n in learned}
+    for rounds in range(1, baseline.MAX_ROUNDS + 1):
+        weeks = {n: baseline.weekly(n, df, None if used.get(n) is None else baseline.to_days(used[n], df.index))
+                 for n, df in raw.items()}
+        if pooled:
+            model = fit(weeks)
+        else:
+            for w in weeks.values():
+                annotate(model, w)
+        calm = {n: baseline.calm_weeks(weeks[n]) for n in learned}
+        if all(baseline.same(calm[n], used[n]) for n in learned):
+            break
+        used = calm
+    return model, weeks, calm, rounds
+
+
 def get_model(refresh=False):
     """(model, weekly tables) — fitted once, refitted when older than MAX_AGE_HOURS."""
     with _lock:
         stale = not _cache or time.time() - _cache["fitted_at"] > MAX_AGE_HOURS * 3600
         if refresh or stale:
-            weeks = build(list(data.POOL) + list(data.DIVERSION), refresh)
-            model = fit(weeks)
-            _cache.update(model=model, weeks=weeks, fitted_at=time.time())
+            raw = load(list(data.POOL) + list(data.DIVERSION), refresh)
+            model, weeks, calm, rounds = _learn(raw)
+            baseline.save(calm)
+            _cache.update(model=model, weeks=weeks, fitted_at=time.time(), rounds=rounds)
         return _cache["model"], _cache["weeks"]
 
 
@@ -108,7 +167,9 @@ def weekly_table(chokepoint, refresh=False):
     model, weeks = get_model(refresh)
     with _lock:
         if name not in weeks:
-            weeks[name] = annotate(model, build([name])[name])
+            _, w, calm, _ = _learn(load([name]), model=model)
+            baseline.save(calm)
+            weeks[name] = w[name]
         return weeks[name]
 
 
@@ -169,10 +230,19 @@ def assess(chokepoint, history_weeks=52):
     if name in data.DIVERSION:
         notes.append("The Cape of Good Hope gains traffic when the Red Sea is avoided: above-normal "
                      "traffic here signals diversion, not risk.")
+    if baseline.uses_fixed(name):
+        notes.append("Normal traffic here is the 2019-23 seasonal average, not recent traffic.")
     if last.exp_total < 20:
         notes.append("Low normal traffic at this strait: weekly figures are noisy.")
 
     tail = w.iloc[-history_weeks:]
+    recent = w.iloc[-TREND_WEEKS:]
+
+    def pct(obs, exp):
+        return [None if e < MIN_EXPECTED_FOR_SHARE else round(100 * o / e) for o, e in zip(obs, exp)]
+
+    nxt = STATES[k + 1] if k + 1 < len(STATES) else None
+    ev = None if nxt is None else round(float(last["evidence_" + nxt]), 1)
     return {
         "chokepoint": name,
         "week_ending": str(last.name.date()),
@@ -191,6 +261,19 @@ def assess(chokepoint, history_weeks=52):
             "tanker": round(float(last.obs_tanker), 1), "tanker_expected": round(float(last.exp_tanker), 1),
         },
         "ship_mix": _mix_phrase(last),
+        "trend": {
+            "weeks": [str(d.date()) for d in recent.index],
+            "traffic_pct": pct(recent.obs_total, recent.exp_total),
+            "containers_pct": pct(recent.obs_container, recent.exp_container),
+            "tankers_pct": pct(recent.obs_tanker, recent.exp_tanker),
+            "risk_index": [round(float(x)) for x in recent.risk],
+            "this_week_alone": {s: round(float(last["alone_" + s]), 2) for s in STATES},
+        },
+        "early_warning": {
+            "toward": nxt,
+            "evidence": ev,
+            "warning": None if ev is None else ev > WARNING_EVIDENCE,
+        },
         "outlook": {
             "meaning": f"chance the strait is {state} h weeks from now (it may leave and return "
                        f"in between); from the fitted weekly transition rates",
