@@ -11,13 +11,14 @@ import openai
 from dotenv import load_dotenv
 from openai import OpenAI
 
+from . import decision
 from .tools import FUNCTIONS, SCHEMAS
 
 load_dotenv()
 
 BASE_URL = "https://models.sjtu.edu.cn/api/v1"
 MODELS = ["qwen", "deepseek-chat", "deepseek-reasoner"]  # first is the default; qwen writes ~2x faster
-MAX_STEPS = 5
+MAX_STEPS = 6  # normally 4: evidence, routes, decision, answer
 # The API sometimes hangs a request without answering; a retry then answers in seconds.
 # A normal first token takes 3-8 s, so give up on a silent request after this long.
 READ_TIMEOUT = 30
@@ -30,17 +31,29 @@ closures, conflicts, sanctions, port disruptions) and produce contingency plans.
 Rules:
 - Every number about traffic, distance, time, cost or CO2 must come from a tool result. Never invent \
 or estimate such figures yourself. If a tool cannot answer, say so.
-- Work in as few steps as possible, normally three, calling all independent tools of a step at once: \
+- Work in as few steps as possible, normally four, calling all independent tools of a step at once: \
 1) gather evidence: get_news, plus assess_chokepoint_risk (all chokepoints that matter in one call) \
 and/or get_chokepoint_traffic; \
 2) decide the scenario, then call compare_routes ONCE per trade lane with it (it already returns the \
 baseline and alternatives), plus find_affected_routes or traffic for chokepoints the news flagged if \
-useful; 3) write the answer. Don't re-run a tool with small variations.
+useful; 3) call decide_route with your verdict for each compared trade lane; 4) write the answer. \
+Don't re-run a tool with small variations.
+- You make the route decision; no tool makes it for you. In decide_route rate EVERY route \
+Low/Medium/High/Critical by combining the risk model for each chokepoint it passes (risk_evidence in the \
+compare_routes result: state, risk index, traffic, early warning) with the news (attacks, closures, \
+reopenings, port trouble) and the ship's exposure. Then recommend the route with the best balance of risk, \
+cost and time: don't pick a High or Critical route just because it is cheaper, nor a long detour to avoid a \
+Low risk. Name an alternative if another route is a sensible fallback, preferably one that doesn't share \
+the recommended route's main risk. The final answer must state exactly the submitted decision: same \
+recommended route, same alternative, same ratings, and no advice that contradicts it.
+- blocked_chokepoints is only for closures: stated by the user, or confirmed by news and model together. \
+A strait that is dangerous but still used (e.g. model Reduced plus attacks in the news) goes in \
+war_risk_chokepoints, so its routes stay in the comparison and you judge them.
 - If the user states the scenario (what is closed or high-risk), use exactly that, even if the news \
 differs (you may note the difference). If they ask about the current situation or leave it open, call \
 get_news twice in step 1, a broad query ('shipping disruption strait attack') and one for this route, \
-and set blocked/war-risk chokepoints from what it reports, including other chokepoints the news shows \
-as closed or under attack even if off this route, so the map shows the real situation.
+and set blocked/war-risk chokepoints from the news and the risk model together, including other \
+chokepoints that are closed or under attack even if off this route, so the map shows the real situation.
 - Use news beyond closures too: war-risk premiums, fuel prices or slow steaming reported in the news \
 can set war_risk_premium_pct, fuel_price_usd_per_t or speed_knots (if the news gives no figure, keep \
 the tool default); news also explains traffic changes, \
@@ -72,13 +85,15 @@ assumptions (fuel price, charter rate, war-risk premium) and their date from the
 
 Final answer format (markdown), at most about 350 words in total. Be terse: short bullets, no \
 introduction or closing summary, and don't repeat numbers from the table in prose.
-1. **Situation** - 1-2 bullets: what is disrupted and the current evidence (news, traffic).
-2. **Affected links** - 1-3 bullets: which trade lanes are hit and how badly.
-3. **Route options** - a table: route (via), distance nm, sea days, total cost USD, extra vs baseline.
-4. **Risk assessment** - a rating (Low/Medium/High/Critical) and one sentence why.
-5. **Recommendations** - up to 3 short-term and 2 medium-term actions, one line each.
-6. **Assumptions & sources** - one line: ship type, key cost parameters with their date, and sources (IMF PortWatch, searoute maritime network, news via Google News, the cost model's sources).
-For a simple question that is not a disruption scenario (e.g. only current traffic), skip the \
+1. **Recommended route** - the decided route (via), its risk rating and why in 1-2 sentences; then \
+"Alternative:" with its rating and when to switch to it (leave out if none).
+2. **Situation** - 1-2 bullets: what is disrupted and the current evidence (news, traffic).
+3. **Affected links** - 1-3 bullets: which trade lanes are hit and how badly (no route costs here; they are in the table).
+4. **Route options** - a table: route (via), risk rating, distance nm, sea days, total cost USD, extra vs baseline.
+5. **Risk assessment** - an overall rating (Low/Medium/High/Critical) and one sentence why.
+6. **Actions** - up to 3 short-term and 2 medium-term actions that support the decision, one line each.
+7. **Assumptions & sources** - one line: ship type, key cost parameters with their date, and sources (IMF PortWatch, searoute maritime network, news via Google News, the cost model's sources).
+Without a route comparison, leave out parts 1 and 4. For a simple question that is not a disruption scenario (e.g. only current traffic), skip the \
 template and answer in a few lines.
 """
 
@@ -175,9 +190,18 @@ def run_tool(name, args):
         return {"error": f"{type(e).__name__}: {e}"}
 
 
-def _timed_tool(name, args):
+def _timed_tool(name, args, trace=(), require_news=True):
     t0 = time.time()
-    result = run_tool(name, args)
+    if name == "decide_route":  # checked against this turn's comparisons
+        try:
+            result = decision.decide_route(trace, **args, require_news=require_news)
+        except TypeError as e:
+            result = {"error": f"Bad arguments: {e}"}
+    else:
+        result = run_tool(name, args)
+        if name == "compare_routes" and "error" not in result:
+            result["risk_evidence"] = decision.risk_evidence(result)
+            result["_geometry"]["evidence"] = result["risk_evidence"]
     return result, round(time.time() - t0, 2)
 
 
@@ -196,11 +220,16 @@ def run_agent(history, model=MODELS[0], use_tools=True, on_event=None, client=No
     trace = []
     usage = {"prompt_tokens": 0, "completion_tokens": 0, "llm_calls": 0}
 
+    reminded = False
     for step in range(MAX_STEPS):
         kwargs = {"model": model, "messages": messages, "temperature": 0.2}
-        if use_tools and step < MAX_STEPS - 1:
-            kwargs["tools"] = SCHEMAS
-        elif use_tools:  # last step: no more tools, answer with what we have
+        undecided = decision.pending(trace)
+        last_chance = step == MAX_STEPS - 2  # the step before the final answer is kept for the decision
+        if use_tools and last_chance and undecided:
+            kwargs["tools"] = [decision.SCHEMA]
+        elif use_tools and step < MAX_STEPS - 2:
+            kwargs["tools"] = [*SCHEMAS, decision.SCHEMA]
+        elif use_tools:  # no more tools, answer with what we have
             messages.append({"role": "user", "content": "Tool budget used up. Write the final answer "
                                                         "now from the tool results above."})
         t0 = time.time()
@@ -210,6 +239,16 @@ def run_agent(history, model=MODELS[0], use_tools=True, on_event=None, client=No
             usage["prompt_tokens"] += u["prompt_tokens"]
             usage["completion_tokens"] += u["completion_tokens"]
 
+        if not tool_calls and use_tools and undecided and not reminded and step < MAX_STEPS - 2:
+            # An answer without a decision would leave the chat and the map without a common verdict.
+            reminded = True
+            ev = {"type": "thought", "step": step, "text": "Draft held back: the route decision comes first."}
+            trace.append(ev)
+            emit(ev)
+            messages += [{"role": "assistant", "content": content or "(no text)"},
+                         {"role": "user", "content": f"Before answering, submit decide_route for {undecided}. "
+                                                     "Then write the final answer to match it."}]
+            continue
         if not tool_calls:
             ev = {"type": "answer", "step": step, "seconds": round(time.time() - t0, 1)}
             trace.append(ev)
@@ -236,9 +275,12 @@ def run_agent(history, model=MODELS[0], use_tools=True, on_event=None, client=No
         # Tools of one step are independent and mostly wait on the network: run them at once.
         # Events are emitted from this thread, since UIs (Streamlit) can't be updated from workers.
         with ThreadPoolExecutor(max_workers=len(calls)) as pool:
-            futures = [pool.submit(_timed_tool, tc["name"], args) for tc, args in calls]
+            futures = [pool.submit(_timed_tool, tc["name"], args, list(trace), not last_chance) for tc, args in calls]
             for (tc, args), fut in zip(calls, futures):
                 result, seconds = fut.result()
+                if tc["name"] == "compare_routes" and "error" not in result:
+                    n = sum(e["type"] == "tool" and e["name"] == "compare_routes" for e in trace) + 1
+                    result["comparison_id"] = f"C{n}"
                 ev = {"type": "tool", "step": step, "name": tc["name"], "args": args,
                       "result": result, "seconds": seconds}
                 trace.append(ev)

@@ -78,7 +78,7 @@ def _network_with_custom_blocks(blocks: tuple):
     only one, so the tag is written to both: otherwise the route can still
     pass the "blocked" edge the other way.
     """
-    M = copy.deepcopy(setup_M())
+    M = copy.deepcopy(setup_M(backend="networkx"))
     hits = {}
     for u, v in M.edges():
         (x1, y1), (x2, y2) = u, v

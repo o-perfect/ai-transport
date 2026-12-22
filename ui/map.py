@@ -64,7 +64,7 @@ def _draw_route(m, i, p, pts, rec):
         folium.PolyLine(pts, color=color, weight=2.5, opacity=0.95, tooltip=_route_tooltip(i, p)).add_to(m)
 
 
-def _draw_chokepoints(m, features, scenario):
+def _draw_chokepoints(m, features, scenario, evidence):
     for name, (_, (lon, lat)) in CHOKEPOINTS.items():
         label, kind, color = ui.chokepoint_status(name, scenario)
         on = [ui.route_tag(i, f["properties"]) for i, f in enumerate(features)
@@ -72,9 +72,13 @@ def _draw_chokepoints(m, features, scenario):
         halo = '<span class="halo"></span>' if kind in ("closed", "war") else ""
         icon_html = f'<div class="cp {kind}" style="--c:{color}">{halo}<span class="core"></span></div>'
         tip = f'<b>{html.escape(name)}</b><br><span style="color:{color}">{label}</span>'
+        model = evidence.get(name) or {}
+        seen = (f'<div class="cp-row">Risk model: <b>{model["state"]}</b>, traffic '
+                f'{model["traffic_pct_of_normal"]}% of normal (week to {model["week_ending"]})</div>'
+                if "state" in model else "")
         pop = (f'<div class="cp-pop"><h4>{html.escape(name)}</h4>'
                f'<div class="status" style="color:{color}">{label}</div>'
-               f'<div class="cp-row">Compared routes through here: <b>{", ".join(on) or "none"}</b></div>'
+               f'<div class="cp-row">Compared routes through here: <b>{", ".join(on) or "none"}</b></div>{seen}'
                f'<div class="cp-row mono">{lat:.2f}°, {lon:.2f}°</div></div>')
         for shift in WORLD_SHIFTS:
             folium.Marker([lat, lon + shift],
@@ -97,20 +101,22 @@ def _draw_ports(m, features):
                                                  offset=(10, 0), class_name="port-label")).add_to(m)
 
 
-def _legend(features, rec):
+def _legend(features, rec, alt):
+    def mark(i):
+        return " · recommended" if i == rec else " · alternative" if i == alt else ""
+
     rows = ['<div class="lg-title">Routes</div>',
-            '<div class="lg-row"><span class="lg-line lg-dash"></span>Baseline (normal route)</div>']
+            f'<div class="lg-row"><span class="lg-line lg-dash"></span>Baseline (normal route){mark(0)}</div>']
     alts = [(i, f["properties"]) for i, f in enumerate(features) if f["properties"]["role"] != "baseline"]
     for i, p in alts:
         color = ui.route_color(i, p)
-        star = " (recommended)" if i == rec else ""
         rows.append(f'<div class="lg-row"><span class="lg-line glow" style="background:{color};color:{color}">'
-                    f'</span>{ui.route_tag(i, p)}{star}</div>')
+                    f'</span>{ui.route_tag(i, p)}{mark(i)}</div>')
     if not alts:
         rows.append(f'<div class="lg-row"><span class="lg-line glow" style="background:{ui.ALT_COLORS[0]};'
                     f'color:{ui.ALT_COLORS[0]}"></span>Alternatives</div>')
     rows += ['<div class="lg-sep"></div>', '<div class="lg-title">Chokepoints</div>']
-    for label, color in (("Closed", ui.RED), ("War risk (open)", ui.AMBER), ("Not assessed", ui.NEUTRAL)):
+    for label, color in (("Closed", ui.RED), ("War risk (open)", ui.AMBER), ("Not flagged", ui.NEUTRAL)):
         rows.append(f'<div class="lg-row"><span class="lg-dot" style="background:{color};'
                     f'box-shadow:0 0 8px {color}"></span>{label}</div>')
     return '<div class="map-legend">' + "".join(rows) + "</div>"
@@ -125,7 +131,7 @@ The agent's routes, costs and chokepoint statuses appear here.</p></div>"""
 def route_map(routes: dict) -> folium.Map:
     features = routes.get("features", [])
     scenario = routes.get("scenario", {})
-    rec = ui.recommended_index(features, scenario) if features else None
+    rec, alt = ui.decided_index(routes, "recommended"), ui.decided_index(routes, "alternative")
 
     m = folium.Map(location=[22, 40], zoom_start=2, min_zoom=2, tiles=None,
                    world_copy_jump=True, control_scale=True)
@@ -138,7 +144,7 @@ def route_map(routes: dict) -> folium.Map:
 
     if features:
         _draw_routes(m, features, rec)
-    _draw_chokepoints(m, features, scenario)
+    _draw_chokepoints(m, features, scenario, routes.get("evidence", {}))
     if features:
         _draw_ports(m, features)
         view = [pt for f in features for pt in _latlon(f)]
@@ -146,5 +152,5 @@ def route_map(routes: dict) -> folium.Map:
                       [max(c[0] for c in view), max(c[1] for c in view)]], padding=(40, 40))
     else:
         m.get_root().html.add_child(folium.Element(EMPTY_STATE))
-    m.get_root().html.add_child(folium.Element(_legend(features, rec)))
+    m.get_root().html.add_child(folium.Element(_legend(features, rec, alt)))
     return m

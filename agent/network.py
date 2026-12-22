@@ -214,7 +214,7 @@ def _network():
       any route around Africa has to cross there.
     - Every edge crossing a gate line (GATES) gets that gate's tag.
     """
-    M = copy.deepcopy(setup_M())
+    M = copy.deepcopy(setup_M(backend="networkx"))
     tags = {}
     for u, v in M.edges():
         for a, b in ((u, v), (v, u)):

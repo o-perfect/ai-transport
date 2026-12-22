@@ -50,7 +50,14 @@ class Pages(unittest.TestCase):
         }
         for label, args in cases.items():
             with self.subTest(case=label):
-                self.assertNoException(run("app.py", {"agent_routes": tools.compare_routes(**args)["_geometry"]}))
+                geo = tools.compare_routes(**args)["_geometry"]
+                self.assertNoException(run("app.py", {"agent_routes": geo}))  # no decision yet
+                ids = [f["properties"]["route_id"] for f in geo["features"]]
+                risks = {i: {"risk": "High", "reason": "attacks <reported>"} for i in ids}
+                for rec, alt in ((ids[-1], ids[0] if len(ids) > 1 else None), (None, None)):
+                    decided = {**geo, "decision": {"recommended": rec, "alternative": alt, "risks": risks,
+                                                   "rationale": "Safer & cheaper"}}
+                    self.assertNoException(run("app.py", {"agent_routes": decided}))
 
     def test_clear_map(self):
         geo = tools.compare_routes("Shanghai", "Rotterdam", blocked_chokepoints=["Suez Canal"])["_geometry"]
@@ -98,14 +105,6 @@ class Pages(unittest.TestCase):
 
 
 class Components(unittest.TestCase):
-    def test_recommended_avoids_closures(self):
-        geo = tools.compare_routes("Shanghai", "Rotterdam", blocked_chokepoints=["Suez Canal"])["_geometry"]
-        i = ui.recommended_index(geo["features"], geo["scenario"])
-        self.assertNotEqual(geo["features"][i]["properties"]["role"], "baseline")
-        geo = tools.compare_routes("Ras Tanura", "Rotterdam", blocked_chokepoints=["Strait of Hormuz"],
-                                   vessel_type="vlcc")["_geometry"]
-        self.assertIsNone(ui.recommended_index(geo["features"], geo["scenario"]))
-
     def test_route_names_use_arrows_not_dots(self):
         props = {"chokepoints": ["Malacca Strait", "Suez Canal"], "other_passages": []}
         self.assertEqual(ui.route_name(props), "via Malacca → Suez Canal")

@@ -1,7 +1,7 @@
 """Streamlit chat for the agent. app.py shows it beside the map (chat_panel());
 it also runs on its own without the map: streamlit run app_chat.py
 
-The routes from the agent's latest compare_routes call go to the map through
+The routes and decision from the agent's latest answer go to the map through
 st.session_state (see shared_state.py).
 """
 
@@ -72,7 +72,7 @@ def render_charts(tools):
                 st.line_chart(df.set_index("week"), x_label="Week", y_label="Vessel transits per day")
         elif e["name"] == "compare_routes" and isinstance(r.get("alternatives"), list):
             rows = [("Baseline: " + " / ".join(r["baseline_route"]["chokepoints"]), r["baseline_route"])]
-            rows += [("Alt: " + " / ".join(a["chokepoints"]), a) for a in r["alternatives"]]
+            rows += [(f"Option {i}: " + " / ".join(a["chokepoints"]), a) for i, a in enumerate(r["alternatives"], 1)]
             df = pd.DataFrame([{"route": name, "distance_nm": x["distance_nm"], "sea_days": x["sea_days"],
                                 **{f"{k}_usd": v for k, v in x["cost_usd"].items()}, "co2_t": x["co2_t"]}
                                for name, x in rows])
@@ -112,10 +112,11 @@ def render_charts(tools):
 
 
 def latest_geometry(trace):
-    """GeoJSON of the last compare_routes call in an agent turn, if any."""
-    for e in reversed(trace):
-        if e["type"] == "tool" and e["name"] == "compare_routes" and "_geometry" in e["result"]:
-            return e["result"]["_geometry"]
+    """GeoJSON of the turn's last route decision, or of its last comparison if none was made."""
+    for name in ("decide_route", "compare_routes"):
+        for e in reversed(trace):
+            if e["type"] == "tool" and e["name"] == name and "_geometry" in e["result"]:
+                return e["result"]["_geometry"]
     return None
 
 

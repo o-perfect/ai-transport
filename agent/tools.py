@@ -170,7 +170,7 @@ def _via(r):
 
 def _feature(r, costs, role, label):
     return {"type": "Feature", "geometry": r["geometry"],
-            "properties": {"role": role, "label": label, "origin": r["path"][0],
+            "properties": {"role": role, "route_id": costs["route_id"], "label": label, "origin": r["path"][0],
                            "destination": r["path"][-1], "distance_nm": costs["distance_nm"],
                            "sea_days": costs["sea_days"], "total_cost_usd": costs["cost_usd"]["total"],
                            "chokepoints": r["chokepoints"], "other_passages": r.get("landmarks", [])}}
@@ -192,6 +192,29 @@ def _number(value, name, low, high):
     if not low <= x <= high:
         raise ValueError(f"{name} must be between {low} and {high}, got {x:g}")
     return x
+
+
+def _pick_options(base, origin, destination, closed, war_risk, cost, k=3):
+    """Up to k alternatives to the baseline that show the real choices: the shortest and
+    the cheapest route around the war-risk areas (where one exists), then the nearest
+    re-routes. The nearest alone often all pass the same strait (e.g. three ways to the
+    Red Sea), which would hide the option of sailing around it."""
+    def others(blocked):  # the baseline itself is not an alternative to it
+        return [r for r in net.alternatives(origin, destination, blocked, k=9)
+                if not (r["chokepoints"] == base["chokepoints"]
+                        and abs(r["distance_nm"] - base["distance_nm"]) < 1)]
+
+    near = others(closed)
+    avoid = []
+    for c in sorted({c for r in (base, *near) for c in r["chokepoints"]} & war_risk):
+        if net.route(origin, destination, (*closed, *avoid, c)):  # skip unavoidable ones (Hormuz for a Gulf port)
+            avoid.append(c)
+    safe = others((*closed, *avoid))
+    picked = {}
+    for r in [*safe[:1], *sorted(safe, key=cost)[:1], *near]:
+        if len(picked) < k:
+            picked.setdefault(tuple(r["chokepoints"]), r)
+    return sorted(picked.values(), key=lambda r: r["distance_nm"])
 
 
 def compare_routes(origin, destination, blocked_chokepoints=(), vessel_type=DEFAULT_SHIP,
@@ -231,13 +254,11 @@ def compare_routes(origin, destination, blocked_chokepoints=(), vessel_type=DEFA
     base = net.route(o, d, restricted)
     if base is None:
         return {"error": "No route between these ports in the network model"}
-    baseline = costed(base)
-    alt_routes = net.alternatives(o, d, tuple(blocked) + tuple(restricted), k=3)
-    # If the baseline avoids every blocked chokepoint, the best "alternative" is the baseline
-    # itself: don't list it (and draw it) twice.
-    alt_routes = [r for r in alt_routes if not (r["chokepoints"] == base["chokepoints"]
-                                                and abs(r["distance_nm"] - base["distance_nm"]) < 1)]
-    alts = [costed(r) for r in alt_routes]
+    baseline = {"route_id": "baseline", **costed(base)}
+    war_areas = {*war_risk, *costs.load_assumptions()["war_risk_premium_pct"]} - set(blocked)
+    alt_routes = _pick_options(base, o, d, (*blocked, *restricted), war_areas,
+                               cost=lambda r: costed(r)["cost_usd"]["total"])
+    alts = [{"route_id": f"option_{i}", **costed(r)} for i, r in enumerate(alt_routes, 1)]
     base_ok = not set(base["chokepoints"]) & set(blocked)
     for a in alts:
         a["extra_vs_baseline"] = {
@@ -258,9 +279,9 @@ def compare_routes(origin, destination, blocked_chokepoints=(), vessel_type=DEFA
                                  if base_ok else "No feasible route with these blockages"),
         "_geometry": {"type": "FeatureCollection", "features": [
             _feature(base, baseline, "baseline", "Baseline: " + _via(base)),
-            *(_feature(r, a, "alternative", f"Alt {i}: " + _via(r))
+            *(_feature(r, a, "alternative", f"Option {i}: " + _via(r))
               for i, (r, a) in enumerate(zip(alt_routes, alts), 1))],
-            "scenario": {"blocked": blocked, "war_risk": sorted({*war_risk, *charged_war_risk}),
+            "scenario": {"blocked": blocked, "war_risk": sorted({*war_risk, *charged_war_risk} - set(blocked)),
                          "vessel_cannot_use": restricted}},
     }
 
@@ -564,12 +585,15 @@ SCHEMAS = [
                        "breakdown (fuel, charter time, canal tolls, war-risk insurance, EU ETS carbon cost), cost "
                        "per TEU or per tonne, CO2, the extra vs. baseline, and the cost assumptions with sources. "
                        "Chokepoints with a current war-risk premium (e.g. Bab el-Mandeb, Hormuz) are always "
-                       "charged; use war_risk_chokepoints to also price other dangerous-but-open chokepoints.",
+                       "charged; use war_risk_chokepoints to also price other dangerous-but-open chokepoints. "
+                       "The shortest and the cheapest route around the war-risk areas are included if they exist. It does not "
+                       "recommend a route: judge the options and submit your choice with decide_route.",
         "parameters": {"type": "object", "properties": {
             "origin": _port_param,
             "destination": _port_param,
             "blocked_chokepoints": {"type": "array", "items": {"type": "string", "enum": _choke_enum},
-                                    "description": "Chokepoints that are closed"},
+                                    "description": "Only chokepoints that are closed (user says so, or confirmed). "
+                                                   "Risky but open ones go in war_risk_chokepoints"},
             "vessel_type": _vessel_param,
             "speed_knots": _speed_param,
             "fuel_price_usd_per_t": {"type": "number",

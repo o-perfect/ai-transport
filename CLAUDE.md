@@ -19,7 +19,7 @@ One Streamlit page (`app.py`), natural-language input only:
   comparison, affected trade lanes and port disruptions. Every quantitative claim must trace back
   to a tool call, not model invention.
 - **Map** (left, `ui/map.py`) and route cards below it (`ui/components.py`): draw the routes and
-  chokepoint scenario from the agent's latest `compare_routes` call. Chat and map meet in
+  chokepoint scenario from the agent's latest `compare_routes` call and its `decide_route` verdict. Chat and map meet in
   `st.session_state` (keys in `shared_state.py`). There is no manual route planner any more.
 
 ## Key modules
@@ -28,6 +28,7 @@ One Streamlit page (`app.py`), natural-language input only:
 |---|---|
 | `agent/core.py` | Agent loop (`run_agent`), system prompt, final-report format, tool dispatch |
 | `agent/tools.py` | Tool implementations + OpenAI function schemas |
+| `agent/decision.py` | `decide_route`: the agent rates every compared route from the risk model + news and picks the recommended/alternative route. The only source of "recommended"; the UI must never pick a route itself |
 | `agent/network.py` | Agent routing on the `searoute` network, port table, PortWatch → passage map |
 | `core/costs.py` | The one voyage cost model (fuel, charter time, tolls, war risk, EU ETS) |
 | `core/ships.py`, `core/ports.py` | Ship types (`data/ships.json`); ~3,900 world ports from `searoute` |
@@ -55,8 +56,9 @@ python -m unittest discover -s tests -t .   # tests, no LLM (pytest isn't instal
 ## Things to know before touching code
 
 - Agent endpoint is `https://models.sjtu.edu.cn/api/v1`, rate-limited to 10 req/min; one agent
-  turn uses about 3-5 requests. Keep that in mind when testing changes to `agent/core.py`.
-- `MAX_STEPS = 5` caps the agent's tool-calling loop (`agent/core.py`).
+  turn uses about 4-6 requests. Keep that in mind when testing changes to `agent/core.py`.
+- `MAX_STEPS = 6` caps the agent's tool-calling loop (`agent/core.py`); the second-last step is reserved for
+  `decide_route` if a comparison has no decision yet, the last for the answer.
 - PortWatch responses are cached 6 h and news 30 min in `.cache/`.
 - The agent's system prompt forbids inventing traffic/distance/cost/CO2 numbers; they must come
   from a tool result. Preserve this constraint in any prompt edits.

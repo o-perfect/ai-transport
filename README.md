@@ -9,8 +9,9 @@ One Streamlit page (`app.py`), natural-language input only:
   IMF PortWatch traffic, recent news, route + cost comparison, affected-link analysis) to write a risk
   assessment and contingency plan. Describe the disruption in words, e.g. "Suez is
   closed, options from Shanghai to Rotterdam?".
-- **Map** (left): the routes from the agent's latest `compare_routes` call, with the
-  chokepoints it treated as closed or high-risk, and a table of distance, days and cost.
+- **Map** (left): the routes the agent compared, with its recommended and alternative route, its risk
+  rating per route, the chokepoints it treated as closed or high-risk, and distance, days and cost.
+  The recommendation is the agent's own (`agent/decision.py`); the UI never picks a route.
 
 The chat hands the routes to the map through `st.session_state` (keys in `shared_state.py`).
 

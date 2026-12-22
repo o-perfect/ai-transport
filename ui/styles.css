@@ -325,6 +325,10 @@ footer {
 .cra-badge.blocked { color: var(--red-text); background: rgba(239, 68, 68, 0.12); border-color: rgba(239, 68, 68, 0.38); }
 .cra-badge.war { color: var(--amber-text); background: rgba(245, 158, 11, 0.12); border-color: rgba(245, 158, 11, 0.38); }
 .cra-badge.ok { color: var(--green-text); background: rgba(34, 197, 94, 0.1); border-color: rgba(34, 197, 94, 0.32); }
+.cra-badge.high { color: #FDBA74; background: rgba(249, 115, 22, 0.14); border-color: rgba(249, 115, 22, 0.45); }
+.cra-badge.none { color: var(--muted); background: transparent; border-color: var(--border-strong); }
+.cra-badge.alt { color: var(--accent); background: transparent; border-color: var(--accent); }
+.cra-reason { font-size: 0.74rem; color: var(--muted); margin-top: 8px; line-height: 1.4; }
 .cra-badge.reco { color: #04212A; background: var(--accent); border-color: var(--accent); }
 .cra-note { font-size: 0.74rem; color: var(--muted); margin-top: 10px; }
 
