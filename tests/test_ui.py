@@ -76,6 +76,13 @@ class Pages(unittest.TestCase):
                                                "distance_from_disrupted_port_km": 72, "vessel_count_per_year": 22760,
                                                "voyage_from_trade_partner": {"extra_vs_disrupted_port":
                                                                              {"distance_nm": 4, "cost_usd": 2139}}}]}},
+            {"type": "tool", "step": 1, "name": "assess_chokepoint_risk", "args": {}, "seconds": 0.1,
+             "result": {"assessments": [{"chokepoint": "Bab el-Mandeb Strait", "state": "Reduced",
+                                         "risk_index": 48, "weeks_in_state": 12},
+                                        {"error": "Unknown chokepoint 'Atlantis'"}],
+                        "_series": {"Bab el-Mandeb Strait": {"week": ["2026-11-01", "2026-11-08"],
+                                                             "total_per_day": [30.1, 28.4],
+                                                             "expected_per_day": [70.0, 71.2]}}}},
             {"type": "answer", "step": 2, "seconds": 1.0},
         ]
         msgs = [{"role": "user", "content": "Suez closed?", "voice": {"language": "en", "seconds": 4.0}},
@@ -89,6 +96,8 @@ class Pages(unittest.TestCase):
                 captions = " ".join(c.value for c in at.caption)
                 self.assertIn("transcribed locally", captions)
                 self.assertIn("3 LLM calls, 1,200 tokens", captions)
+                self.assertIn("normal for that time of year", captions)
+                self.assertNotIn("·", " ".join(m.value for m in at.markdown))
 
     def test_error_and_stale_states(self):
         at = run("app.py", {"agent_error": "APITimeoutError: Request timed out."})

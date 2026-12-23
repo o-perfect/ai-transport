@@ -8,6 +8,9 @@ import unittest
 
 from agent import network as net
 from agent import tools
+from unittest import mock
+
+from agent import core
 from agent.core import run_tool
 from core import costs
 
@@ -212,7 +215,10 @@ class LiveData(unittest.TestCase):
                          tools.compare_routes("Shanghai", "Rotterdam")["baseline_route"]["distance_nm"])
 
     def test_port_matching_and_events(self):
-        ports = tools._portwatch_ports()
+        try:
+            ports = tools._portwatch_ports()
+        except RuntimeError as e:  # PortWatch rate limit or outage
+            self.skipTest(str(e)[:80])
         if not ports:
             self.skipTest("PortWatch ports database unreachable")
         for ours, theirs in [("Rotterdam", "Rotterdam, The Netherlands"), ("Los Angeles", "Los Angeles-Long Beach, United States"),
@@ -231,6 +237,77 @@ class LiveData(unittest.TestCase):
     def test_news(self):
         r = self._call("get_news", {"query": "Suez Canal shipping", "days": 99})
         self.assertEqual(r["days"], 30)
+
+
+class NamedPassages(unittest.TestCase):
+    def test_kanmon_is_named_when_the_korea_strait_is_closed(self):
+        r = tools.compare_routes("Busan", "Shanghai", blocked_chokepoints=["Korea Strait"])
+        alt = r["alternatives"][0]
+        self.assertNotIn("Korea Strait", alt["chokepoints"])
+        self.assertEqual(alt["other_passages"], ["Kanmon Strait"])
+        self.assertEqual(r["baseline_route"]["other_passages"], [])
+
+
+class PortWatchOutage(unittest.TestCase):
+    """While PortWatch rate-limits, the agent must not burn its steps retrying it."""
+
+    def test_portwatch_tools_are_not_retried_and_routes_still_run(self):
+        replies = iter([
+            ("", [{"id": "1", "name": "assess_chokepoint_risk", "arguments": '{"chokepoints": ["Suez Canal"]}'}], None),
+            ("", [{"id": "2", "name": "get_chokepoint_traffic", "arguments": '{"chokepoint": "Suez Canal"}'},
+                  {"id": "3", "name": "compare_routes",
+                   "arguments": '{"origin": "Shanghai", "destination": "Rotterdam"}'}], None),
+            ("answer", [], None),
+        ])
+        calls = []
+
+        def down(*a, **k):
+            calls.append(1)
+            raise RuntimeError("PortWatch error for chokepoint1: {'code': 429, 'message': 'Too many requests.'}")
+
+        fns = {**core.FUNCTIONS, "assess_chokepoint_risk": down, "get_chokepoint_traffic": down}
+        with (mock.patch.object(core, "_stream_completion", lambda *a: next(replies)),
+              mock.patch.object(core, "FUNCTIONS", fns)):
+            out = core.run_agent([{"role": "user", "content": "x"}], client=object())
+        tools_run = [e for e in out["trace"] if e["type"] == "tool"]
+        self.assertEqual(len(calls), 1)  # the second PortWatch call was answered without a request
+        self.assertTrue(all("not answering" in e["result"]["error"] for e in tools_run[:2]))
+        self.assertIn("baseline_route", tools_run[2]["result"])
+        self.assertEqual(out["answer"], "answer")
+
+    def test_other_errors_do_not_trip_the_guard(self):
+        self.assertFalse(core._portwatch_down("get_chokepoint_traffic", {"error": "Unknown chokepoint 'X'"}))
+        self.assertFalse(core._portwatch_down("compare_routes", {"error": "PortWatch error 429"}))
+        self.assertTrue(core._portwatch_down("assess_port_disruption", {
+            "error": "ReadTimeout: HTTPSConnectionPool(host='services9.arcgis.com')"}))
+
+
+class ModelFallback(unittest.TestCase):
+    """A model that hangs is swapped for FALLBACK_MODEL at once, and skipped on the next turn."""
+
+    def setUp(self):
+        core._model_down_until.clear()
+        self.addCleanup(core._model_down_until.clear)
+
+    def test_timeout_switches_model_and_remembers_it(self):
+        import openai
+        asked = []
+
+        def read(client, kwargs, emit, content):
+            asked.append(kwargs["model"])
+            if kwargs["model"] == "qwen":
+                raise openai.APITimeoutError(request=None)
+            return "answer", [], None
+
+        events = []
+        with mock.patch.object(core, "_read_stream", read), mock.patch.object(core.time, "sleep"):
+            out = core.run_agent([{"role": "user", "content": "x"}], model="qwen",
+                                 on_event=events.append, client=object())
+            self.assertEqual(asked, ["qwen", core.FALLBACK_MODEL])
+            self.assertEqual(out["model"], core.FALLBACK_MODEL)
+            self.assertIn("switching to", next(e for e in events if e["type"] == "retry")["reason"])
+            core.run_agent([{"role": "user", "content": "x"}], model="qwen", client=object())
+            self.assertEqual(asked[2:], [core.FALLBACK_MODEL])  # no 30 s wait on qwen again
 
 
 if __name__ == "__main__":

@@ -66,13 +66,17 @@ def render_charts(tools):
                 if not s:
                     continue
                 st.markdown(f"**{a['chokepoint']}: {a['state']}** (risk {a['risk_index']}/100, "
-                            f"{a['weeks_in_state']} wk in state) · weekly transits/day vs normal")
+                            f"{a['weeks_in_state']} wk in state), weekly transits/day vs normal")
                 df = pd.DataFrame({"week": pd.to_datetime(s["week"]), "transits/day": s["total_per_day"],
                                    "normal for the season": s["expected_per_day"]})
                 st.line_chart(df.set_index("week"), x_label="Week", y_label="Vessel transits per day")
+                st.caption("Average daily transits per week (IMF PortWatch) against what is normal for that "
+                           "time of year. The further below normal, the higher the model's risk state.")
         elif e["name"] == "compare_routes" and isinstance(r.get("alternatives"), list):
-            rows = [("Baseline: " + " / ".join(r["baseline_route"]["chokepoints"]), r["baseline_route"])]
-            rows += [("Alt: " + " / ".join(a["chokepoints"]), a) for a in r["alternatives"]]
+            def via(x):  # chokepoints plus named passages such as Cape Horn or Kanmon
+                return " / ".join([*x["chokepoints"], *x.get("other_passages", [])]) or "open sea"
+            rows = [("Baseline: " + via(r["baseline_route"]), r["baseline_route"])]
+            rows += [(f"Alt {i}: " + via(a), a) for i, a in enumerate(r["alternatives"], 1)]
             df = pd.DataFrame([{"route": name, "distance_nm": x["distance_nm"], "sea_days": x["sea_days"],
                                 **{f"{k}_usd": v for k, v in x["cost_usd"].items()}, "co2_t": x["co2_t"]}
                                for name, x in rows])
@@ -291,7 +295,7 @@ def _run_turn(box, model, use_tools):
     if geometry:
         ss[AGENT_ROUTES] = geometry
     ss.messages.append({"role": "assistant", "content": out["answer"], "trace": out["trace"],
-                        "usage": out["usage"], "model": model, "tools": use_tools})
+                        "usage": out["usage"], "model": out.get("model", model), "tools": use_tools})
     ss[AGENT_BUSY] = False
     st.rerun()
 

@@ -89,6 +89,9 @@ ALWAYS_RESTRICTED = ("northwest",)
 # Passages that aren't PortWatch chokepoints (so they can't be blocked or priced) but should be
 # named on a route; otherwise a voyage around South America would read as "open sea".
 LANDMARKS = {"chili": "Cape Horn"}
+# Narrow passages searoute has no tag for, named when a route point lies within ~5 km:
+# with the Korea Strait closed, the way into the Sea of Japan is the Kanmon Strait.
+LANDMARK_POINTS = {"Kanmon Strait": (130.95, 33.95)}
 
 ALIASES = {
     "la": "Los Angeles", "long beach": "Los Angeles", "ny": "New York", "nyc": "New York",
@@ -278,7 +281,10 @@ def route(origin, destination, blocked=()):
     return {
         "distance_nm": length,
         "chokepoints": chokes,
-        "landmarks": [LANDMARKS[p] for p in passages if p in LANDMARKS],
+        "landmarks": [*(LANDMARKS[p] for p in passages if p in LANDMARKS),
+                      *(name for name, (x, y) in LANDMARK_POINTS.items()
+                        if any(abs((c[0] + 180) % 360 - 180 - x) < 0.05 and abs(c[1] - y) < 0.05
+                               for c in coords))],
         "path": [origin, *chokes, destination],
         "geometry": {"type": "LineString", "coordinates": [list(c) for c in coords]},
     }

@@ -22,6 +22,11 @@ MAX_STEPS = 5
 # A normal first token takes 3-8 s, so give up on a silent request after this long.
 READ_TIMEOUT = 30
 MAX_ATTEMPTS = 3  # every attempt counts against the API's 10 requests/minute
+# When a model stops answering (timeouts, lost connections), switch to this one and skip
+# the failing model for a while, so later turns don't wait READ_TIMEOUT for it again.
+FALLBACK_MODEL = "deepseek-chat"
+FALLBACK_MINUTES = 10
+_model_down_until = {}  # model -> time.time() until which it is skipped
 
 SYSTEM_PROMPT = """You are a maritime transport risk analyst agent. You help shipping, port and \
 logistics planners assess geopolitical shocks to international transport corridors (canal or strait \
@@ -61,6 +66,9 @@ the tool suggests (or 'Name, Country' / UN/LOCODE) and say which port you used. 
 supported, say so.
 - For a route question, call compare_routes even if a chokepoint closure is only implied (e.g. \
 "the Red Sea is too dangerous"): its routes are drawn on the user's map.
+- If a tool returns an error, don't call it again with the same or similar arguments; go on with the \
+other tools and say in the answer which data was unavailable. compare_routes does not need PortWatch, \
+so a route question still gets its route table when PortWatch is down.
 - For a disruption at a port (closure, strike, congestion, storm), call assess_port_disruption for that port, \
 with trade_partner set to the other end of the voyage when there is one: it gives live port calls, recorded \
 disruption events and alternative ports with voyage costs. Then call compare_routes from the trade partner to \
@@ -128,8 +136,14 @@ def _stream_completion(client, kwargs, emit):
             wait = _retry_wait(e)
             if content or wait is None or attempt == MAX_ATTEMPTS:
                 raise
-            reason = "rate limit (10 requests/min)" if isinstance(e, openai.RateLimitError) \
-                else f"no reply from the model API ({type(e).__name__})"
+            if isinstance(e, openai.RateLimitError):
+                reason = "rate limit (10 requests/min)"
+            elif kwargs["model"] != FALLBACK_MODEL:  # this model hangs: switch, don't wait on it again
+                _model_down_until[kwargs["model"]] = time.time() + FALLBACK_MINUTES * 60
+                reason = f"{kwargs['model']} is not answering, switching to {FALLBACK_MODEL}"
+                kwargs["model"], wait = FALLBACK_MODEL, 0
+            else:
+                reason = f"no reply from the model API ({type(e).__name__})"
             emit({"type": "retry", "reason": reason, "wait": wait, "attempt": attempt + 1})
             time.sleep(wait)
 
@@ -175,6 +189,22 @@ def run_tool(name, args):
         return {"error": f"{type(e).__name__}: {e}"}
 
 
+# Tools that read IMF PortWatch. When PortWatch is down or rate-limiting (HTTP 429), the
+# model tends to retry them until the step budget is gone and never reaches compare_routes;
+# every retry also eats more of PortWatch's per-minute quota. So after the first such
+# failure in a turn, further calls to these tools are answered at once without a request.
+PORTWATCH_TOOLS = {"get_chokepoint_traffic", "assess_chokepoint_risk", "assess_port_disruption"}
+PORTWATCH_DOWN = ("IMF PortWatch is not answering right now (rate limit or outage), so live traffic and "
+                  "the strait risk model are unavailable this turn. Don't call PortWatch tools again; go on "
+                  "with compare_routes and news and say that the traffic data was unavailable.")
+
+
+def _portwatch_down(name, result):
+    err = result.get("error", "") if isinstance(result, dict) else ""
+    return name in PORTWATCH_TOOLS and ("PortWatch" in err or "arcgis" in err) and any(
+        s in err for s in ("429", "Too many", "unavailable", "PortWatch error", "Timeout", "Connection"))
+
+
 def _timed_tool(name, args):
     t0 = time.time()
     result = run_tool(name, args)
@@ -195,6 +225,9 @@ def run_agent(history, model=MODELS[0], use_tools=True, on_event=None, client=No
     messages = [{"role": "system", "content": SYSTEM_PROMPT if use_tools else BASELINE_PROMPT}, *history]
     trace = []
     usage = {"prompt_tokens": 0, "completion_tokens": 0, "llm_calls": 0}
+    portwatch_down = False  # set once a PortWatch tool fails this turn (see PORTWATCH_TOOLS)
+    if _model_down_until.get(model, 0) > time.time():  # timed out recently, see FALLBACK_MODEL
+        model = FALLBACK_MODEL
 
     for step in range(MAX_STEPS):
         kwargs = {"model": model, "messages": messages, "temperature": 0.2}
@@ -205,6 +238,7 @@ def run_agent(history, model=MODELS[0], use_tools=True, on_event=None, client=No
                                                         "now from the tool results above."})
         t0 = time.time()
         content, tool_calls, u = _stream_completion(client, kwargs, emit)
+        model = kwargs["model"]  # may have switched to FALLBACK_MODEL
         usage["llm_calls"] += 1
         if u:
             usage["prompt_tokens"] += u["prompt_tokens"]
@@ -214,7 +248,7 @@ def run_agent(history, model=MODELS[0], use_tools=True, on_event=None, client=No
             ev = {"type": "answer", "step": step, "seconds": round(time.time() - t0, 1)}
             trace.append(ev)
             emit(ev)
-            return {"answer": content, "trace": trace, "usage": usage}
+            return {"answer": content, "trace": trace, "usage": usage, "model": model}
 
         if content:
             ev = {"type": "thought", "step": step, "text": content}
@@ -236,9 +270,13 @@ def run_agent(history, model=MODELS[0], use_tools=True, on_event=None, client=No
         # Tools of one step are independent and mostly wait on the network: run them at once.
         # Events are emitted from this thread, since UIs (Streamlit) can't be updated from workers.
         with ThreadPoolExecutor(max_workers=len(calls)) as pool:
-            futures = [pool.submit(_timed_tool, tc["name"], args) for tc, args in calls]
+            futures = [None if portwatch_down and tc["name"] in PORTWATCH_TOOLS
+                       else pool.submit(_timed_tool, tc["name"], args) for tc, args in calls]
             for (tc, args), fut in zip(calls, futures):
-                result, seconds = fut.result()
+                result, seconds = fut.result() if fut else ({"error": PORTWATCH_DOWN}, 0.0)
+                if fut and _portwatch_down(tc["name"], result):
+                    portwatch_down = True
+                    result = {"error": f"{PORTWATCH_DOWN} (Detail: {result['error'][:200]})"}
                 ev = {"type": "tool", "step": step, "name": tc["name"], "args": args,
                       "result": result, "seconds": seconds}
                 trace.append(ev)
@@ -246,4 +284,5 @@ def run_agent(history, model=MODELS[0], use_tools=True, on_event=None, client=No
                 messages.append({"role": "tool", "tool_call_id": tc["id"],
                                  "content": json.dumps(_strip_private(result), ensure_ascii=False)})
 
-    return {"answer": "Stopped: reached the maximum number of tool steps.", "trace": trace, "usage": usage}
+    return {"answer": "Stopped: reached the maximum number of tool steps.", "trace": trace, "usage": usage,
+            "model": model}
