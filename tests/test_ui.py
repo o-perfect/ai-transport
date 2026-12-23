@@ -7,6 +7,7 @@ import io
 import pathlib
 import unittest
 import warnings
+from unittest import mock
 import wave
 
 import numpy as np
@@ -18,6 +19,12 @@ from ui import speech
 
 REPO = pathlib.Path(__file__).resolve().parent.parent
 warnings.filterwarnings("ignore")
+
+
+def setUpModule():  # the pages start tools.warm_up in a thread; not wanted in tests
+    patcher = mock.patch.object(tools, "warm_up", lambda: None)
+    patcher.start()
+    unittest.addModuleCleanup(patcher.stop)
 
 
 def run(page, state=None):

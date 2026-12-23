@@ -3,6 +3,7 @@
 import functools
 import json
 import os
+import re
 import time
 from concurrent.futures import ThreadPoolExecutor
 
@@ -16,15 +17,17 @@ from .tools import FUNCTIONS, SCHEMAS
 load_dotenv()
 
 BASE_URL = "https://models.sjtu.edu.cn/api/v1"
-MODELS = ["qwen", "deepseek-chat", "deepseek-reasoner"]  # first is the default; qwen writes ~2x faster
+# First is the default. In Dec 2026 tests deepseek-chat answered 2-3x faster than qwen,
+# which often hung under load.
+MODELS = ["deepseek-chat", "qwen", "deepseek-reasoner"]
 MAX_STEPS = 5
 # The API sometimes hangs a request without answering; a retry then answers in seconds.
-# A normal first token takes 3-8 s, so give up on a silent request after this long.
-READ_TIMEOUT = 30
+# A normal first token takes 1-8 s, so give up on a silent request after this long.
+READ_TIMEOUT = 20
 MAX_ATTEMPTS = 3  # every attempt counts against the API's 10 requests/minute
-# When a model stops answering (timeouts, lost connections), switch to this one and skip
+# When a model stops answering (timeouts, lost connections), switch to its fallback and skip
 # the failing model for a while, so later turns don't wait READ_TIMEOUT for it again.
-FALLBACK_MODEL = "deepseek-chat"
+FALLBACK = {"deepseek-chat": "qwen", "qwen": "deepseek-chat", "deepseek-reasoner": "deepseek-chat"}
 FALLBACK_MINUTES = 10
 _model_down_until = {}  # model -> time.time() until which it is skipped
 
@@ -35,12 +38,19 @@ closures, conflicts, sanctions, port disruptions) and produce contingency plans.
 Rules:
 - Every number about traffic, distance, time, cost or CO2 must come from a tool result. Never invent \
 or estimate such figures yourself. If a tool cannot answer, say so.
-- Work in as few steps as possible, normally three, calling all independent tools of a step at once: \
-1) gather evidence: get_news, plus assess_chokepoint_risk (all chokepoints that matter in one call) \
-and/or get_chokepoint_traffic; \
-2) decide the scenario, then call compare_routes ONCE per trade lane with it (it already returns the \
-baseline and alternatives), plus find_affected_routes or traffic for chokepoints the news flagged if \
-useful; 3) write the answer. Don't re-run a tool with small variations.
+- Answers must be fast: every extra step costs the user many seconds. When you call tools, write no \
+text at all, just the tool calls. Call all independent tools of a step at once, and use as few steps \
+as possible: \
+if the user states the scenario (what is closed or risky), call everything in the FIRST step: get_news, \
+assess_chokepoint_risk (all chokepoints that matter in one call), get_chokepoint_traffic and \
+find_affected_routes for the disrupted chokepoint, and compare_routes with that scenario; then write \
+the answer in the second step. Only if the scenario depends on the news (current situation, left \
+open), use three steps: 1) get_news, assess_chokepoint_risk and get_chokepoint_traffic; 2) \
+compare_routes with the scenario the news shows, plus find_affected_routes for a chokepoint the news \
+shows as closed; 3) the answer. These tools run in parallel and answer in seconds, and each one is \
+drawn as a chart or table for the user, so don't leave them out to save time. Call compare_routes ONCE \
+per trade lane (it already returns the baseline and alternatives). Don't re-run a tool with small \
+variations.
 - If the user states the scenario (what is closed or high-risk), use exactly that, even if the news \
 differs (you may note the difference). If they ask about the current situation or leave it open, call \
 get_news twice in step 1, a broad query ('shipping disruption strait attack') and one for this route, \
@@ -59,7 +69,7 @@ data is catching up with a real closure; traffic steady means ships are not (yet
 Judge which, and say what the trend shows; \
 model Reduced/Closed + no news = flag it as unexplained (possible data issue); news "reopened" + model \
 still Reduced/Closed = formally open, ships not back yet. A one-day incident in the news does not \
-explain a change lasting weeks. Base the Risk assessment rating on this, and quote the model's state, \
+explain a change lasting weeks. Base the risk rating on this, and quote the model's state, \
 risk index and traffic vs normal from the tool.
 - compare_routes takes any world port. If a port name is ambiguous or unknown, use the closest match \
 the tool suggests (or 'Name, Country' / UN/LOCODE) and say which port you used. If a chokepoint is not \
@@ -78,14 +88,20 @@ use the default and say which ship you assumed. All costs come from the tool's c
 assumptions (fuel price, charter rate, war-risk premium) and their date from the tool result.
 - Reply in the user's language.
 
-Final answer format (markdown), at most about 350 words in total. Be terse: short bullets, no \
-introduction or closing summary, and don't repeat numbers from the table in prose.
-1. **Situation** - 1-2 bullets: what is disrupted and the current evidence (news, traffic).
-2. **Affected links** - 1-3 bullets: which trade lanes are hit and how badly.
-3. **Route options** - a table: route (via), distance nm, sea days, total cost USD, extra vs baseline.
-4. **Risk assessment** - a rating (Low/Medium/High/Critical) and one sentence why.
-5. **Recommendations** - up to 3 short-term and 2 medium-term actions, one line each.
-6. **Assumptions & sources** - one line: ship type, key cost parameters with their date, and sources (IMF PortWatch, searoute maritime network, news via Google News, the cost model's sources).
+Final answer format (markdown): STRICTLY at most 250 words. Every word costs the user time, so be \
+terse: short bullets, no introduction or closing summary. Don't write a route table: the app shows the \
+full compare_routes table (distance, days, cost parts, extra vs baseline), the traffic, risk and cost \
+charts, the affected links table and the map right below your answer.
+1. **Situation** - 1-2 bullets: what is disrupted and the evidence: news as (outlet, date), traffic \
+vs a year ago, the model's state and traffic vs normal.
+2. **Affected links** - 1-2 bullets: how many links depend on the chokepoint and the worst hit ones \
+(from find_affected_routes).
+3. **Route options** - the best route and the runner-up, one line each, with extra distance, days and \
+cost vs baseline (numbers from compare_routes).
+4. **Risk assessment** - the rating (Low/Medium/High/Critical) and why, in one sentence.
+5. **Recommendations** - 2 short-term and 1 medium-term action, one line each.
+6. **Assumptions & sources** - one line: ship type, fuel price, charter rate and war-risk premium with \
+their date; IMF PortWatch, searoute, Google News.
 For a simple question that is not a disruption scenario (e.g. only current traffic), skip the \
 template and answer in a few lines.
 """
@@ -128,6 +144,7 @@ def _stream_completion(client, kwargs, emit):
     content so UIs can show the answer as it is written, and {"type": "retry",
     "reason", "wait"} when a request fails before anything was streamed.
     Returns (content, tool_calls as [{"id", "name", "arguments"}], usage or None)."""
+    switched = False
     for attempt in range(1, MAX_ATTEMPTS + 1):
         content = []
         try:
@@ -138,10 +155,11 @@ def _stream_completion(client, kwargs, emit):
                 raise
             if isinstance(e, openai.RateLimitError):
                 reason = "rate limit (10 requests/min)"
-            elif kwargs["model"] != FALLBACK_MODEL:  # this model hangs: switch, don't wait on it again
-                _model_down_until[kwargs["model"]] = time.time() + FALLBACK_MINUTES * 60
-                reason = f"{kwargs['model']} is not answering, switching to {FALLBACK_MODEL}"
-                kwargs["model"], wait = FALLBACK_MODEL, 0
+            elif not switched and kwargs["model"] in FALLBACK:  # it hangs: switch, don't wait on it again
+                old, switched = kwargs["model"], True
+                _model_down_until[old] = time.time() + FALLBACK_MINUTES * 60
+                kwargs["model"], wait = FALLBACK[old], 0
+                reason = f"{old} is not answering, switching to {kwargs['model']}"
             else:
                 reason = f"no reply from the model API ({type(e).__name__})"
             emit({"type": "retry", "reason": reason, "wait": wait, "attempt": attempt + 1})
@@ -174,6 +192,8 @@ def _read_stream(client, kwargs, emit, content):
                 fn = tc.get("function") or {}
                 c["name"] += fn.get("name") or ""
                 c["arguments"] += fn.get("arguments") or ""
+    for c in calls.values():  # models sometimes leak markup into the name: 'get_news" string="false'
+        c["name"] = (re.match(r"\w*", c["name"].strip()) or [""])[0]
     return "".join(content), [calls[i] for i in sorted(calls)], usage
 
 
@@ -226,8 +246,8 @@ def run_agent(history, model=MODELS[0], use_tools=True, on_event=None, client=No
     trace = []
     usage = {"prompt_tokens": 0, "completion_tokens": 0, "llm_calls": 0}
     portwatch_down = False  # set once a PortWatch tool fails this turn (see PORTWATCH_TOOLS)
-    if _model_down_until.get(model, 0) > time.time():  # timed out recently, see FALLBACK_MODEL
-        model = FALLBACK_MODEL
+    if _model_down_until.get(model, 0) > time.time() and model in FALLBACK:  # timed out recently
+        model = FALLBACK[model]
 
     for step in range(MAX_STEPS):
         kwargs = {"model": model, "messages": messages, "temperature": 0.2}
@@ -238,7 +258,7 @@ def run_agent(history, model=MODELS[0], use_tools=True, on_event=None, client=No
                                                         "now from the tool results above."})
         t0 = time.time()
         content, tool_calls, u = _stream_completion(client, kwargs, emit)
-        model = kwargs["model"]  # may have switched to FALLBACK_MODEL
+        model = kwargs["model"]  # may have switched to its FALLBACK
         usage["llm_calls"] += 1
         if u:
             usage["prompt_tokens"] += u["prompt_tokens"]

@@ -4,6 +4,7 @@ Run:  python -m unittest discover -s tests -t .
 Tests that need the internet (PortWatch, Google News) skip themselves when it is unreachable.
 """
 import math
+import pathlib
 import unittest
 
 from agent import network as net
@@ -283,31 +284,76 @@ class PortWatchOutage(unittest.TestCase):
 
 
 class ModelFallback(unittest.TestCase):
-    """A model that hangs is swapped for FALLBACK_MODEL at once, and skipped on the next turn."""
+    """A model that hangs is swapped for its FALLBACK at once, and skipped on the next turn."""
 
     def setUp(self):
         core._model_down_until.clear()
         self.addCleanup(core._model_down_until.clear)
 
-    def test_timeout_switches_model_and_remembers_it(self):
+    def run_with(self, hanging, model, events=None):
         import openai
-        asked = []
 
         def read(client, kwargs, emit, content):
-            asked.append(kwargs["model"])
-            if kwargs["model"] == "qwen":
+            self.asked.append(kwargs["model"])
+            if kwargs["model"] in hanging:
                 raise openai.APITimeoutError(request=None)
             return "answer", [], None
 
-        events = []
         with mock.patch.object(core, "_read_stream", read), mock.patch.object(core.time, "sleep"):
-            out = core.run_agent([{"role": "user", "content": "x"}], model="qwen",
-                                 on_event=events.append, client=object())
-            self.assertEqual(asked, ["qwen", core.FALLBACK_MODEL])
-            self.assertEqual(out["model"], core.FALLBACK_MODEL)
-            self.assertIn("switching to", next(e for e in events if e["type"] == "retry")["reason"])
-            core.run_agent([{"role": "user", "content": "x"}], model="qwen", client=object())
-            self.assertEqual(asked[2:], [core.FALLBACK_MODEL])  # no 30 s wait on qwen again
+            return core.run_agent([{"role": "user", "content": "x"}], model=model,
+                                  on_event=[].append if events is None else events.append, client=object())
+
+    def test_timeout_switches_model_and_remembers_it(self):
+        self.asked, events = [], []
+        out = self.run_with({"deepseek-chat"}, "deepseek-chat", events)
+        self.assertEqual(self.asked, ["deepseek-chat", "qwen"])
+        self.assertEqual(out["model"], "qwen")
+        self.assertIn("switching to qwen", next(e for e in events if e["type"] == "retry")["reason"])
+        self.run_with({"deepseek-chat"}, "deepseek-chat")
+        self.assertEqual(self.asked[2:], ["qwen"])  # no 30 s wait on deepseek-chat again
+
+    def test_switches_only_once_when_both_hang(self):
+        import openai
+        self.asked = []
+        with self.assertRaises(openai.APITimeoutError):
+            self.run_with({"deepseek-chat", "qwen"}, "deepseek-chat")
+        self.assertEqual(self.asked, ["deepseek-chat", "qwen", "qwen"])  # MAX_ATTEMPTS, no ping-pong
+
+
+class StreamParsing(unittest.TestCase):
+    def test_markup_leaked_into_a_tool_name_is_cut_off(self):
+        import contextlib
+        import json
+        from types import SimpleNamespace
+        chunk = {"choices": [{"delta": {"tool_calls": [{"index": 0, "id": "1", "function": {
+            "name": 'get_chokepoint_traffic" string="false', "arguments": '{"chokepoint": "Panama Canal"}'}}]}}]}
+        resp = SimpleNamespace(iter_lines=lambda: ["data: " + json.dumps(chunk), "data: [DONE]"])
+        create = lambda **kw: contextlib.nullcontext(resp)
+        client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(
+            with_streaming_response=SimpleNamespace(create=create))))
+        _, calls, _ = core._read_stream(client, {}, lambda e: None, [])
+        self.assertEqual(calls[0]["name"], "get_chokepoint_traffic")
+
+
+class AffectedLinksCache(unittest.TestCase):
+    def test_second_call_is_read_from_disk(self):
+        import tempfile
+        from agent import network as net
+        real, calls = net.route, []
+
+        def route(a, b, no_go=()):
+            calls.append((a, b))
+            return real(a, b, no_go)
+
+        with (tempfile.TemporaryDirectory() as d, mock.patch.object(tools, "CACHE_DIR", pathlib.Path(d)),
+              mock.patch.object(net, "route", route)):
+            first = tools.find_affected_routes("Panama Canal")
+            n = len(calls)
+            again = tools.find_affected_routes("Panama Canal", speed_knots=10)
+        self.assertGreater(n, 0)
+        self.assertEqual(len(calls), n)  # no routing the second time
+        self.assertEqual(first["links_affected"], again["links_affected"])
+        self.assertEqual(again["speed_knots"], 10)  # sea days still follow the speed
 
 
 if __name__ == "__main__":

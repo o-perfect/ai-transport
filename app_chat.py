@@ -7,11 +7,13 @@ st.session_state (see shared_state.py).
 
 import datetime as dt
 import json
+import threading
 import time
 
 import pandas as pd
 import streamlit as st
 
+from agent import tools
 from agent.core import MODELS, run_agent
 from shared_state import AGENT_BUSY, AGENT_ROUTES
 from ui import components as ui
@@ -78,7 +80,8 @@ def render_charts(tools):
             rows = [("Baseline: " + via(r["baseline_route"]), r["baseline_route"])]
             rows += [(f"Alt {i}: " + via(a), a) for i, a in enumerate(r["alternatives"], 1)]
             df = pd.DataFrame([{"route": name, "distance_nm": x["distance_nm"], "sea_days": x["sea_days"],
-                                **{f"{k}_usd": v for k, v in x["cost_usd"].items()}, "co2_t": x["co2_t"]}
+                                **{f"{k}_usd": v for k, v in x["cost_usd"].items()}, "co2_t": x["co2_t"],
+                                **{f"extra_{k}": v for k, v in x.get("extra_vs_baseline", {}).items()}}
                                for name, x in rows])
             st.markdown(f"**{r['origin']} → {r['destination']}**, blocked: {', '.join(r['blocked']) or 'none'}")
             st.dataframe(df, hide_index=True)
@@ -164,12 +167,20 @@ def _start_turn(example=None):
         st.session_state.pending = example
 
 
+@st.cache_resource(show_spinner=False)
+def _warm_up():
+    """Once per server: fill the slow tool caches in the background (see tools.warm_up),
+    so the first questions don't wait 10-60 s for the risk model and affected links."""
+    threading.Thread(target=tools.warm_up, daemon=True, name="warm_up").start()
+
+
 def chat_panel(height=640):
     """The chat inside the current container: settings, messages and input.
 
     Returns a function that runs the submitted turn, or None. Call it after the
     rest of the page is drawn so the page stays visible while the agent works;
     it reruns the app when done so the map picks up the agent's routes."""
+    _warm_up()
     ss = st.session_state
     ss.setdefault("messages", [])
     busy = ss.get(AGENT_BUSY, False)

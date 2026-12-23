@@ -9,6 +9,7 @@ import hashlib
 import json
 import math
 import pathlib
+import threading
 import xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor
 from email.utils import parsedate_to_datetime
@@ -268,6 +269,47 @@ def compare_routes(origin, destination, blocked_chokepoints=(), vessel_type=DEFA
 AFFECTED_SHOWN = 15  # the full list is long and slows the LLM down; the UI gets all of it
 
 
+def _affected_links(c, no_go):
+    """Port pairs whose route uses chokepoint c, with distances with and without it.
+    About 300 searoute runs (30-60 s), so the result is kept on disk; the key includes
+    the routing code and data, so a change there recomputes it."""
+    src = b"".join(p.read_bytes() for p in (pathlib.Path(net.__file__),
+                                            CACHE_DIR.parent / "data" / "chokepoints.json") if p.exists())
+    digest = hashlib.md5(json.dumps([c, sorted(no_go), sorted(net.PORTS)]).encode() + src).hexdigest()
+    key = CACHE_DIR / f"affected_{digest}.json"
+    if key.exists():
+        return json.loads(key.read_text(encoding="utf-8"))
+    links, ports = [], list(net.PORTS)
+    for i, a in enumerate(ports):
+        for b in ports[i + 1:]:
+            r = net.route(a, b, no_go)
+            if r is None or c not in r["chokepoints"]:
+                continue
+            r2 = net.route(a, b, no_go + (c,))
+            links.append({"link": f"{a} - {b}", "nm": r["distance_nm"],
+                          "detour_nm": r2 and r2["distance_nm"], "detour_via": r2 and r2["chokepoints"]})
+    CACHE_DIR.mkdir(exist_ok=True)
+    tmp = key.with_suffix(f".{threading.get_ident()}.tmp")  # warm_up may write the same file
+    tmp.write_text(json.dumps(links), encoding="utf-8")
+    tmp.replace(key)
+    return links
+
+
+def warm_up():
+    """Fill the slow caches in the background when the app starts: the strait risk model
+    (fitted once per process, ~8 s) and the affected links of every chokepoint for every
+    ship size (on disk, so slow only the very first time)."""
+    try:
+        assess_chokepoint_risk(list(PORTWATCH_CHOKEPOINTS))
+    except Exception:  # PortWatch down: the tool reports that itself when called
+        pass
+    default = tuple(costs.too_big_for(SHIPS[DEFAULT_SHIP], PASSAGES))
+    for no_go in sorted({tuple(costs.too_big_for(s, PASSAGES)) for s in SHIPS.values()},
+                        key=lambda g: g != default):  # the default ship first
+        for c in net.CHOKEPOINTS:
+            _affected_links(c, no_go)
+
+
 def find_affected_routes(chokepoint, vessel_type=DEFAULT_SHIP, speed_knots=None):
     """Which port-to-port links in the network depend on a chokepoint, and how
     much distance/time each loses if it is closed. Sorted by extra sea days."""
@@ -282,23 +324,17 @@ def find_affected_routes(chokepoint, vessel_type=DEFAULT_SHIP, speed_knots=None)
     no_go = tuple(costs.too_big_for(ship, PASSAGES))
     rows = []
     ports = list(net.PORTS)
-    for i, a in enumerate(ports):
-        for b in ports[i + 1:]:
-            r = net.route(a, b, no_go)
-            if r is None or c not in r["chokepoints"]:
-                continue
-            nm = r["distance_nm"]
-            r2 = net.route(a, b, no_go + (c,))
-            row = {"link": f"{a} - {b}", "baseline_nm": round(nm)}
-            if r2 is None:
-                row.update(detour="none (link cut)")
-            else:
-                nm2 = r2["distance_nm"]
-                row.update(detour_nm=round(nm2), extra_nm=round(nm2 - nm),
-                           extra_days=round((nm2 - nm) / (speed_knots * 24), 1),
-                           extra_pct=round(100 * (nm2 - nm) / nm, 1),
-                           detour_via=r2["chokepoints"])
-            rows.append(row)
+    for link in _affected_links(c, no_go):
+        nm, nm2 = link["nm"], link["detour_nm"]
+        row = {"link": link["link"], "baseline_nm": round(nm)}
+        if nm2 is None:
+            row.update(detour="none (link cut)")
+        else:
+            row.update(detour_nm=round(nm2), extra_nm=round(nm2 - nm),
+                       extra_days=round((nm2 - nm) / (speed_knots * 24), 1),
+                       extra_pct=round(100 * (nm2 - nm) / nm, 1),
+                       detour_via=link["detour_via"])
+        rows.append(row)
     rows.sort(key=lambda r: -r.get("extra_days", 1e9))
     return {"chokepoint": c, "speed_knots": speed_knots, "links_affected": len(rows),
             "links_total": len(ports) * (len(ports) - 1) // 2,
