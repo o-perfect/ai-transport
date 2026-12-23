@@ -328,7 +328,8 @@ class StreamParsing(unittest.TestCase):
         chunk = {"choices": [{"delta": {"tool_calls": [{"index": 0, "id": "1", "function": {
             "name": 'get_chokepoint_traffic" string="false', "arguments": '{"chokepoint": "Panama Canal"}'}}]}}]}
         resp = SimpleNamespace(iter_lines=lambda: ["data: " + json.dumps(chunk), "data: [DONE]"])
-        create = lambda **kw: contextlib.nullcontext(resp)
+        def create(**kw):
+            return contextlib.nullcontext(resp)
         client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(
             with_streaming_response=SimpleNamespace(create=create))))
         _, calls, _ = core._read_stream(client, {}, lambda e: None, [])

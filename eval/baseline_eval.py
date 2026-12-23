@@ -19,6 +19,7 @@ import time
 
 from agent import tools
 from agent.core import MODELS, run_agent
+from app_chat import tool_tables_markdown
 
 RESULTS_DIR = pathlib.Path(__file__).with_name("results")
 MODEL = MODELS[0]
@@ -140,6 +141,10 @@ def numeric_values(obj, skip=("_geometry", "_series", "_all_affected", "_items",
         return vals
     if isinstance(obj, (int, float)):
         vals.append(abs(float(obj)))
+        if 0 < abs(obj) <= 1:  # a share such as 0.94, quoted as 94 %
+            vals.append(abs(float(obj)) * 100)
+    elif isinstance(obj, str):  # figures inside text, e.g. "ulcv: Ultra-large container ship (20,000 TEU)"
+        vals += [v for _, v in numbers_in(obj)]
     elif isinstance(obj, dict):
         for k, v in obj.items():
             if k not in skip:
@@ -236,7 +241,11 @@ def main(selected):
     for name, (question, reference) in SCENARIOS.items():
         if selected and name not in selected:
             continue
-        facts, ref_results = reference()
+        try:
+            facts, ref_results = reference()
+        except Exception as e:  # e.g. PortWatch unreachable: skip the scenario, don't lose the run
+            print(f"[{name}] skipped, reference facts unavailable: {type(e).__name__}", flush=True)
+            continue
         ref_pool = numeric_values(ref_results)
         for mode in ("tools", "baseline"):
             out = run_mode(question, mode)
@@ -248,8 +257,13 @@ def main(selected):
             if "error" in out:
                 row["error"] = out["error"]
             else:
-                trace_pool = numeric_values([e["result"] for e in out["trace"] if e["type"] == "tool"])
+                tool_events = [e for e in out["trace"] if e["type"] == "tool"]
+                trace_pool = numeric_values([e["result"] for e in tool_events])
                 hits, unbacked, n_figures, sources = score(out["answer"], facts, ref_pool + trace_pool, name)
+                if mode == "tools":  # the user also gets the app's tables (and the export): score them too
+                    row["fact_hits_answer_only"] = hits
+                    full = out["answer"] + "\n\n" + "\n".join(tool_tables_markdown(tool_events))
+                    hits = score(full, facts, ref_pool + trace_pool, name)[0]
                 row.update(answer=out["answer"], llm_calls=out["usage"]["llm_calls"],
                            tokens=out["usage"]["prompt_tokens"] + out["usage"]["completion_tokens"],
                            tools_used=[e["name"] for e in out["trace"] if e["type"] == "tool"],
@@ -275,8 +289,11 @@ def summary(rows, stamp):
         total = sum(len(r["fact_hits"]) for r in rs)
         figs = sum(r["figures"] for r in rs)
         unb = sum(len(r["unbacked_figures"]) for r in rs)
+        own = [r.get("fact_hits_answer_only", r["fact_hits"]) for r in rs]
+        own_hits = sum(sum(h.values()) for h in own)
         return {"runs": len(rs), "errors": sum(1 for r in rows if r["mode"] == mode and "error" in r),
                 "facts": f"{hits}/{total} ({100 * hits / total:.0f} %)" if total else "-",
+                "facts_text": f"{own_hits}/{total} ({100 * own_hits / total:.0f} %)" if total else "-",
                 "unbacked": f"{unb}/{figs} ({100 * unb / figs:.0f} %)" if figs else "-",
                 "sources": f"{sum(r['cites_sources'] for r in rs)}/{len(rs)}",
                 "seconds": f"{sum(r['seconds'] for r in rs) / len(rs):.0f}" if rs else "-",
@@ -288,7 +305,8 @@ def summary(rows, stamp):
              "Reference facts come from the project's tools (routing, cost model, IMF PortWatch); a fact counts "
              "when the answer states it within the tolerance shown in the JSON (10-20 %).", "",
              "| Metric | Agent (tools) | Baseline (no tools) |", "|---|---|---|",
-             f"| Reference facts stated correctly | {a['facts']} | {b['facts']} |",
+             f"| Reference facts stated correctly (answer + tables shown and exported) | {a['facts']} | {b['facts']} |",
+             f"| Reference facts in the answer text alone | {a['facts_text']} | {b['facts_text']} |",
              f"| Figures not backed by any tool output | {a['unbacked']} | {b['unbacked']} |",
              f"| Answers citing a data source | {a['sources']} | {b['sources']} |",
              f"| Mean time per answer (s) | {a['seconds']} | {b['seconds']} |",

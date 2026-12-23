@@ -73,6 +73,8 @@ class Pages(unittest.TestCase):
             {"type": "tool", "step": 0, "name": "get_chokepoint_traffic", "args": {}, "seconds": 0.1,
              "result": {"error": "PortWatch unavailable"}},
             {"type": "tool", "step": 1, "name": "compare_routes", "args": {}, "seconds": 0.1, "result": r},
+            {"type": "tool", "step": 1, "name": "compare_routes", "args": {}, "seconds": 0.1,
+             "result": tools.compare_routes("Constanta", "Piraeus", ["Bosporus"])},
             {"type": "tool", "step": 1, "name": "find_affected_routes", "args": {}, "seconds": 0.1,
              "result": tools.find_affected_routes("Suez Canal")},
             {"type": "tool", "step": 1, "name": "assess_port_disruption", "args": {}, "seconds": 0.1,
@@ -105,12 +107,41 @@ class Pages(unittest.TestCase):
                 self.assertIn("3 LLM calls, 1,200 tokens", captions)
                 self.assertIn("normal for that time of year", captions)
                 self.assertNotIn("·", " ".join(m.value for m in at.markdown))
+                self.assertTrue(any("No alternative route" in w.value for w in at.warning))
 
     def test_error_and_stale_states(self):
         at = run("app.py", {"agent_error": "APITimeoutError: Request timed out."})
         self.assertTrue(any("timed out" in e.value for e in at.error))
         at = run("app.py", {"agent_busy": True})  # a reload mid-turn must unfreeze the page
         self.assertFalse(at.session_state["agent_busy"])
+
+
+class Export(unittest.TestCase):
+    """The exported report carries the tool figures the answer leaves to the app's tables."""
+
+    def test_report_has_route_table_affected_links_and_risk(self):
+        import app_chat
+        trace = [
+            {"type": "tool", "name": "compare_routes", "args": {"origin": "Singapore"},
+             "result": tools.compare_routes("Singapore", "Rotterdam", ["Bab el-Mandeb"])},
+            {"type": "tool", "name": "compare_routes", "args": {},
+             "result": tools.compare_routes("Constanta", "Piraeus", ["Bosporus"])},
+            {"type": "tool", "name": "find_affected_routes", "args": {},
+             "result": tools.find_affected_routes("Bab el-Mandeb")},
+            {"type": "tool", "name": "assess_chokepoint_risk", "args": {},
+             "result": {"assessments": [{"chokepoint": "Bab el-Mandeb Strait", "state": "Reduced"},
+                                        {"error": "Unknown chokepoint 'Atlantis'"}]}},
+            {"type": "tool", "name": "get_chokepoint_traffic", "args": {}, "result": {"error": "PortWatch down"}},
+        ]
+        md = app_chat.report_markdown([{"role": "user", "content": "Red Sea closed?"},
+                                       {"role": "assistant", "content": "Answer.", "trace": trace}])
+        self.assertIn("### Route options: Singapore → Rotterdam", md)
+        self.assertIn("| Alt 1: Sunda Strait / Cape of Good Hope | 11,858 |", md)
+        self.assertIn("Constanta → Piraeus", md)
+        self.assertIn("No alternative route: No feasible route", md)
+        self.assertIn("hub links affected", md)
+        self.assertIn("Bab el-Mandeb Strait: **Reduced**", md)
+        self.assertIn("`get_chokepoint_traffic({})`", md)  # failed tools still listed in the trace
 
 
 class Components(unittest.TestCase):

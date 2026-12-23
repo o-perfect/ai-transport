@@ -47,6 +47,14 @@ def render_trace(trace):
     render_charts(tools)
 
 
+def _via(route):  # chokepoints plus named passages such as Cape Horn or Kanmon
+    return " / ".join([*route["chokepoints"], *route.get("other_passages", [])]) or "open sea"
+
+
+def _alternatives(r):  # compare_routes gives a message instead of a list when no route avoids the blockage
+    return r["alternatives"] if isinstance(r.get("alternatives"), list) else []
+
+
 def render_charts(tools):
     for e in tools:
         r = e["result"]
@@ -74,16 +82,17 @@ def render_charts(tools):
                 st.line_chart(df.set_index("week"), x_label="Week", y_label="Vessel transits per day")
                 st.caption("Average daily transits per week (IMF PortWatch) against what is normal for that "
                            "time of year. The further below normal, the higher the model's risk state.")
-        elif e["name"] == "compare_routes" and isinstance(r.get("alternatives"), list):
-            def via(x):  # chokepoints plus named passages such as Cape Horn or Kanmon
-                return " / ".join([*x["chokepoints"], *x.get("other_passages", [])]) or "open sea"
-            rows = [("Baseline: " + via(r["baseline_route"]), r["baseline_route"])]
-            rows += [(f"Alt {i}: " + via(a), a) for i, a in enumerate(r["alternatives"], 1)]
+        elif e["name"] == "compare_routes" and "baseline_route" in r:
+            rows = [("Baseline: " + _via(r["baseline_route"]), r["baseline_route"])]
+            rows += [(f"Alt {i}: " + _via(a), a) for i, a in enumerate(_alternatives(r), 1)]
             df = pd.DataFrame([{"route": name, "distance_nm": x["distance_nm"], "sea_days": x["sea_days"],
                                 **{f"{k}_usd": v for k, v in x["cost_usd"].items()}, "co2_t": x["co2_t"],
                                 **{f"extra_{k}": v for k, v in x.get("extra_vs_baseline", {}).items()}}
                                for name, x in rows])
             st.markdown(f"**{r['origin']} → {r['destination']}**, blocked: {', '.join(r['blocked']) or 'none'}")
+            if not _alternatives(r):
+                st.warning(f"No alternative route: {r['alternatives'] or 'none found'}. The table shows the "
+                           "normal route for comparison.", icon=":material/block:")
             st.dataframe(df, hide_index=True)
             parts = {"fuel_usd": "Fuel", "charter_time_usd": "Charter time", "canal_tolls_usd": "Canal tolls",
                      "war_risk_insurance_usd": "War-risk insurance", "eu_ets_usd": "EU ETS (CO2)"}
@@ -126,6 +135,42 @@ def latest_geometry(trace):
     return None
 
 
+def tool_tables_markdown(tools):
+    """The figures the app shows below an answer (routes, affected links, strait risk), as
+    markdown, straight from the tool results: the answer itself doesn't repeat them."""
+    lines = []
+    for e in tools:
+        r = e["result"]
+        if "error" in r:
+            continue
+        if e["name"] == "compare_routes" and "baseline_route" in r:
+            lines += [f"### Route options: {r['origin']} → {r['destination']} "
+                      f"(blocked: {', '.join(r['blocked']) or 'none'}; {r['vessel']})\n",
+                      "| Route | Distance (nm) | Sea days | Voyage cost (USD) | Extra nm | Extra days | Extra cost (USD) |",
+                      "|---|---|---|---|---|---|---|"]
+            rows = [("Baseline: " + _via(r["baseline_route"]), r["baseline_route"])]
+            rows += [(f"Alt {i}: " + _via(a), a) for i, a in enumerate(_alternatives(r), 1)]
+            for name, x in rows:
+                ex = x.get("extra_vs_baseline") or {}
+                lines.append(f"| {name} | {x['distance_nm']:,.0f} | {x['sea_days']} | {x['cost_usd']['total']:,.0f} | "
+                             + " | ".join(f"{ex[k]:+,}" if k in ex else "" for k in
+                                          ("distance_nm", "sea_days", "cost_usd")) + " |")
+            if not _alternatives(r):
+                lines.append(f"\nNo alternative route: {r['alternatives'] or 'none found'}.")
+            lines.append("")
+        elif e["name"] == "find_affected_routes" and "links_affected" in r:
+            worst = ", ".join(f"{x['link']} ({x.get('extra_days', 'cut')} d)" for x in r["affected"][:5])
+            lines += [f"### Links through {r['chokepoint']}\n",
+                      f"{r['links_affected']} of {r['links_total']} hub links affected, {r['links_cut']} cut off. "
+                      f"Worst: {worst}.\n"]
+        elif e["name"] == "assess_chokepoint_risk" and r.get("assessments"):
+            lines.append("### Strait risk model (IMF PortWatch)\n")
+            lines += [f"- {a['chokepoint']}: **{a['state']}**, risk index {a.get('risk_index', '?')}/100. {a.get('summary', '')}"
+                      for a in r["assessments"] if "state" in a]
+            lines.append("")
+    return lines
+
+
 def report_markdown(messages):
     lines = [f"# Corridor risk report\n\n_Generated {dt.datetime.now():%Y-%m-%d %H:%M}_\n"]
     for m in messages:
@@ -134,6 +179,7 @@ def report_markdown(messages):
         else:
             lines.append(f"## Answer\n\n{m['content']}\n")
             tools = [e for e in m.get("trace", []) if e["type"] == "tool"]
+            lines += tool_tables_markdown(tools)
             if tools:
                 lines.append("### Tool calls\n")
                 lines += [f"- `{e['name']}({json.dumps(e['args'], ensure_ascii=False)})`" for e in tools]
