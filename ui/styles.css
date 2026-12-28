@@ -190,7 +190,7 @@ footer {
 .cra-section-title .arrow { color: var(--accent); padding: 0 4px; }
 
 /* ---------------------------------------------------------------- map card */
-.st-key-map_card iframe {
+.st-key-map_card iframe, .st-key-map_card_live iframe {
   border-radius: var(--radius);
   border: 1px solid var(--border) !important;
   box-shadow: var(--shadow);
