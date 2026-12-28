@@ -135,7 +135,8 @@ def numbers_in(text):
     return out
 
 
-def numeric_values(obj, skip=("_geometry", "_series", "_all_affected", "_items", "path")):
+# "reason" and "rationale" are the agent's own words (decide_route), so they can't back its figures.
+def numeric_values(obj, skip=("_geometry", "_series", "_all_affected", "_items", "path", "reason", "rationale")):
     vals = []
     if isinstance(obj, bool):
         return vals

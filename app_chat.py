@@ -1,7 +1,7 @@
 """Streamlit chat for the agent. app.py shows it beside the map (chat_panel());
 it also runs on its own without the map: streamlit run app_chat.py
 
-The routes from the agent's latest compare_routes call go to the map through
+The routes and decision from the agent's latest answer go to the map through
 st.session_state (see shared_state.py).
 """
 
@@ -55,6 +55,29 @@ def _alternatives(r):  # compare_routes gives a message instead of a list when n
     return r["alternatives"] if isinstance(r.get("alternatives"), list) else []
 
 
+def _route_verdicts(tools, comparison):
+    """{route_id: (rating, "recommended" | "alternative" | "")} from the agent's decide_route
+    call for this comparison (the last one, if it decided twice); {} if it made none."""
+    for e in reversed(tools):
+        r = e["result"]
+        if e["name"] == "decide_route" and "error" not in r and r["comparison_id"] == comparison.get("comparison_id"):
+            d = r["_geometry"]["decision"]
+            return {rid: (x["risk"], next((role for role in ("recommended", "alternative") if d[role] == rid), ""))
+                    for rid, x in d["risks"].items()}
+    return {}
+
+
+def _route_rows(r, verdicts):
+    """[(label, risk rating, route)] of a comparison, baseline first, with the agent's verdict."""
+    rows = [("Baseline: " + _via(r["baseline_route"]), r["baseline_route"])]
+    rows += [(f"Option {i}: " + _via(a), a) for i, a in enumerate(_alternatives(r), 1)]
+    out = []
+    for label, x in rows:
+        risk, role = verdicts.get(x.get("route_id"), ("not rated", ""))
+        out.append((f"{label} ({role})" if role else label, risk, x))
+    return out
+
+
 def render_charts(tools):
     for e in tools:
         r = e["result"]
@@ -83,12 +106,11 @@ def render_charts(tools):
                 st.caption("Average daily transits per week (IMF PortWatch) against what is normal for that "
                            "time of year. The further below normal, the higher the model's risk state.")
         elif e["name"] == "compare_routes" and "baseline_route" in r:
-            rows = [("Baseline: " + _via(r["baseline_route"]), r["baseline_route"])]
-            rows += [(f"Alt {i}: " + _via(a), a) for i, a in enumerate(_alternatives(r), 1)]
-            df = pd.DataFrame([{"route": name, "distance_nm": x["distance_nm"], "sea_days": x["sea_days"],
+            rows = _route_rows(r, _route_verdicts(tools, r))
+            df = pd.DataFrame([{"risk": risk, "route": name, "distance_nm": x["distance_nm"], "sea_days": x["sea_days"],
                                 **{f"{k}_usd": v for k, v in x["cost_usd"].items()}, "co2_t": x["co2_t"],
                                 **{f"extra_{k}": v for k, v in x.get("extra_vs_baseline", {}).items()}}
-                               for name, x in rows])
+                               for name, risk, x in rows])
             st.markdown(f"**{r['origin']} → {r['destination']}**, blocked: {', '.join(r['blocked']) or 'none'}")
             if not _alternatives(r):
                 st.warning(f"No alternative route: {r['alternatives'] or 'none found'}. The table shows the "
@@ -128,10 +150,11 @@ def render_charts(tools):
 
 
 def latest_geometry(trace):
-    """GeoJSON of the last compare_routes call in an agent turn, if any."""
-    for e in reversed(trace):
-        if e["type"] == "tool" and e["name"] == "compare_routes" and "_geometry" in e["result"]:
-            return e["result"]["_geometry"]
+    """GeoJSON of the turn's last route decision, or of its last comparison if none was made."""
+    for name in ("decide_route", "compare_routes"):
+        for e in reversed(trace):
+            if e["type"] == "tool" and e["name"] == name and "_geometry" in e["result"]:
+                return e["result"]["_geometry"]
     return None
 
 
@@ -146,13 +169,12 @@ def tool_tables_markdown(tools):
         if e["name"] == "compare_routes" and "baseline_route" in r:
             lines += [f"### Route options: {r['origin']} → {r['destination']} "
                       f"(blocked: {', '.join(r['blocked']) or 'none'}; {r['vessel']})\n",
-                      "| Route | Distance (nm) | Sea days | Voyage cost (USD) | Extra nm | Extra days | Extra cost (USD) |",
-                      "|---|---|---|---|---|---|---|"]
-            rows = [("Baseline: " + _via(r["baseline_route"]), r["baseline_route"])]
-            rows += [(f"Alt {i}: " + _via(a), a) for i, a in enumerate(_alternatives(r), 1)]
-            for name, x in rows:
+                      "| Route | Risk | Distance (nm) | Sea days | Voyage cost (USD) | Extra nm | Extra days | Extra cost (USD) |",
+                      "|---|---|---|---|---|---|---|---|"]
+            rows = _route_rows(r, _route_verdicts(tools, r))
+            for name, risk, x in rows:
                 ex = x.get("extra_vs_baseline") or {}
-                lines.append(f"| {name} | {x['distance_nm']:,.0f} | {x['sea_days']} | {x['cost_usd']['total']:,.0f} | "
+                lines.append(f"| {name} | {risk} | {x['distance_nm']:,.0f} | {x['sea_days']} | {x['cost_usd']['total']:,.0f} | "
                              + " | ".join(f"{ex[k]:+,}" if k in ex else "" for k in
                                           ("distance_nm", "sea_days", "cost_usd")) + " |")
             if not _alternatives(r):

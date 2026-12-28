@@ -17,7 +17,7 @@ MAP_MARKER = "/* @@map@@"
 # Palette (keep in sync with .streamlit/config.toml and ui/styles.css)
 ACCENT = "#22D3EE"
 BASELINE_GREY = "#8B96A8"
-ALT_COLORS = ["#22D3EE", "#A78BFA", "#F472B6"]  # alt 1, alt 2, alt 3: line on the map = card stripe
+ALT_COLORS = ["#22D3EE", "#A78BFA", "#F472B6"]  # option 1, 2, 3: line on the map = card stripe
 RED, AMBER, GREEN, NEUTRAL = "#EF4444", "#F59E0B", "#22C55E", "#64748B"
 
 # Example prompt chips: (icon, title, subtitle). The prompt sent is app_chat.EXAMPLES[i], unchanged.
@@ -94,7 +94,7 @@ def chokepoint_status(name: str, scenario: dict) -> tuple[str, str, str]:
         return "Too large for this vessel", "restricted", RED
     if name in scenario.get("war_risk", []):
         return "War risk (open)", "war", AMBER
-    return "Not assessed in this scenario", "neutral", NEUTRAL
+    return "No closure or war risk flagged", "neutral", NEUTRAL
 
 
 def route_color(i: int, props: dict) -> str:
@@ -102,7 +102,7 @@ def route_color(i: int, props: dict) -> str:
 
 
 def route_tag(i: int, props: dict) -> str:
-    return "Baseline" if props["role"] == "baseline" else f"Alt {i}"
+    return "Baseline" if props["role"] == "baseline" else f"Option {i}"
 
 
 def _short(name: str) -> str:
@@ -114,24 +114,30 @@ def route_name(props: dict) -> str:
     return "Open sea" if not chokes else "via " + " → ".join(_short(c) for c in chokes)  # in passing order
 
 
-def route_risk(props: dict, scenario: dict) -> tuple[str, str]:
-    """(badge text, css class) from the chokepoints the route passes."""
+RISK_CLASS = {"Low": "ok", "Medium": "war", "High": "high", "Critical": "blocked"}
+
+
+def route_risk(props: dict, routes: dict) -> tuple[str, str, str]:
+    """(badge text, css class, reason): the agent's rating of the route. Before it has
+    decided, only the plain facts of the scenario."""
+    scenario = routes.get("scenario", {})
     chokes = set(props.get("chokepoints") or [])
-    closed = chokes & set(scenario.get("blocked", [])) | chokes & set(scenario.get("vessel_cannot_use", []))
-    if closed:
-        return "Passes closure", "blocked"
+    if chokes & {*scenario.get("blocked", []), *scenario.get("vessel_cannot_use", [])}:
+        return "Passes closure", "blocked", ""
+    rated = routes.get("decision", {}).get("risks", {}).get(props.get("route_id"))
+    if rated:
+        return f"{rated['risk']} risk", RISK_CLASS[rated["risk"]], rated["reason"]
     if chokes & set(scenario.get("war_risk", [])):
-        return "War risk", "war"
-    return "No flagged risk", "ok"
+        return "War-risk area", "war", ""
+    return "Not rated", "none", ""
 
 
-def recommended_index(features: list, scenario: dict) -> int | None:
-    """UI heuristic, not the agent's verdict: the cheapest route that doesn't
-    pass a closed chokepoint (the baseline wins ties)."""
-    feasible = [i for i, f in enumerate(features) if route_risk(f["properties"], scenario)[1] != "blocked"]
-    if not feasible:
-        return None
-    return min(feasible, key=lambda i: (features[i]["properties"]["total_cost_usd"], i))
+def decided_index(routes: dict, role: str) -> int | None:
+    """Index of the agent's "recommended" or "alternative" route (agent/decision.py), or
+    None. The UI never picks a route itself."""
+    rid = routes.get("decision", {}).get(role)
+    return next((i for i, f in enumerate(routes.get("features", []))
+                 if rid and f["properties"].get("route_id") == rid), None)
 
 
 # ---------------------------------------------------------------- header
@@ -217,25 +223,30 @@ def results_title(features: list):
 </div>""")
 
 
-def kpi_strip(features: list, scenario: dict):
+def kpi_strip(routes: dict):
+    features, scenario = routes["features"], routes.get("scenario", {})
     base = features[0]["properties"]
-    rec = recommended_index(features, scenario)
-    flagged = [*scenario.get("blocked", []), *scenario.get("war_risk", [])]
+    rec, alt = decided_index(routes, "recommended"), decided_index(routes, "alternative")
+    flagged = list(dict.fromkeys([*scenario.get("blocked", []), *scenario.get("war_risk", [])]))
     flagged_sub = ", ".join(
         f"{_short(c)} {'closed' if c in scenario.get('blocked', []) else 'war risk'}" for c in flagged) or "none"
 
     if rec is None:
-        rec_value, days_value, days_sub, cost_value, cost_sub = "None feasible", "—", "", "—", ""
+        rec_value, rec_sub = ("No acceptable route", "agent's decision") if "decision" in routes else \
+            ("Not decided", "the agent gave no route decision")
+        days_value, days_sub, cost_value, cost_sub = "—", "", "—", ""
     else:
         p = features[rec]["properties"]
         rec_value = f"{route_tag(rec, p)}: {route_name(p)}"
+        rec_sub = route_risk(p, routes)[0] + (
+            f"; alternative: {route_tag(alt, features[alt]['properties'])}" if alt is not None else "")
         d_days, d_nm = p["sea_days"] - base["sea_days"], p["distance_nm"] - base["distance_nm"]
         d_cost = p["total_cost_usd"] - base["total_cost_usd"]
         days_value, days_sub = f"{d_days:+.1f} d", f"{d_nm:+,} nm vs. baseline"
         cost_value, cost_sub = signed_money(d_cost), f"baseline {money(base['total_cost_usd'])}"
 
     tiles = [
-        ("Recommended", rec_value, "lowest cost avoiding closures", "text"),
+        ("Recommended", rec_value, rec_sub, "text"),
         ("Added transit", days_value, days_sub, ""),
         ("Cost impact", cost_value, cost_sub, ""),
         ("Flagged chokepoints", str(len(flagged)), flagged_sub, ""),
@@ -247,17 +258,20 @@ def kpi_strip(features: list, scenario: dict):
         for label, value, sub, cls in tiles) + "</div>")
 
 
-def route_cards(features: list, scenario: dict):
+def route_cards(routes: dict):
+    features = routes["features"]
     base = features[0]["properties"]
-    rec = recommended_index(features, scenario)
+    rec, alt = decided_index(routes, "recommended"), decided_index(routes, "alternative")
     cards = []
     for i, f in enumerate(features):
         p = f["properties"]
         color, baseline = route_color(i, p), p["role"] == "baseline"
-        risk_text, risk_cls = route_risk(p, scenario)
+        risk_text, risk_cls, reason = route_risk(p, routes)
         badges = f'<span class="cra-badge {risk_cls}">{risk_text}</span>'
         if i == rec:
             badges = '<span class="cra-badge reco">Recommended</span>' + badges
+        elif i == alt:
+            badges = '<span class="cra-badge alt">Alternative</span>' + badges
         if baseline:
             deltas = '<span class="ref">Reference route (normal conditions)</span>'
         else:
@@ -283,11 +297,14 @@ def route_cards(features: list, scenario: dict):
     <div><div class="cra-metric-label">Transit</div><div class="cra-metric-value">{p['sea_days']:.1f} d</div></div>
   </div>
   <div class="cra-deltas">{deltas}</div>
+  {f'<div class="cra-reason">{html.escape(reason)}</div>' if reason else ''}
 </div>""")
     n = len(cards)
+    rationale = routes.get("decision", {}).get("rationale")
+    note = f"<b>Agent's decision:</b> {html.escape(rationale)}" if rationale else \
+        "The agent compared these routes but did not submit a recommendation."
     st.html(f'<div class="cra-cards n{min(n, 4)}">' + "".join(cards) + "</div>"
-            '<div class="cra-note">"Recommended" marks the lowest total cost among routes that avoid closed '
-            "chokepoints. It is a display aid; the agent's own assessment is in the chat.</div>")
+            f'<div class="cra-note">{note}</div>')
 
 
 def route_table(features) -> pd.DataFrame:

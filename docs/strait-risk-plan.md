@@ -195,7 +195,7 @@ notebooks/strait_risk.ipynb   # figures for the report
 - Fit offline and save the model. The app only runs the forward pass on fresh data, which is cheap.
 - Agent tool `assess_chokepoint_risk(chokepoint)` in `agent/tools.py`: returns `D`, state
   probabilities, expected remaining duration, 4/8/13-week forecast and the feature values, with
-  units and source. One call, no extra LLM requests (keeps within `MAX_STEPS = 5`). Every number
+  units and source. One call, no extra LLM requests (keeps within `MAX_STEPS = 6`). Every number
   the agent quotes still comes from a tool result.
 - Name mapping: `agent/network.py` has its own 10-chokepoint set and PortWatch uses other names.
   Reuse `PORTWATCH_CHOKEPOINTS` in `agent/tools.py`.

@@ -2,7 +2,7 @@
 
 Run with:  streamlit run app.py
 Input is natural language only: you ask the agent in the chat (right), and the
-routes and chokepoint scenario from its latest route comparison are drawn on
+routes, chokepoint scenario and route decision from its latest answer are drawn on
 the map (left), with route cards below it. They meet in st.session_state (keys
 in shared_state.py). Presentation lives in ui/ (styles.css, components.py, map.py).
 """
@@ -34,7 +34,7 @@ with right:
     run_turn = chat_panel(height=CHAT_MESSAGES_HEIGHT)
 with left:
     routes = st.session_state.get(AGENT_ROUTES, {})
-    features, scenario = routes.get("features", []), routes.get("scenario", {})
+    features = routes.get("features", [])
     with st.container(key="map_card"):
         st_folium(route_map(routes), height=MAP_HEIGHT, use_container_width=True, returned_objects=[])
     if features:
@@ -44,8 +44,8 @@ with left:
                          disabled=st.session_state.get(AGENT_BUSY, False)):
                 del st.session_state[AGENT_ROUTES]
                 st.rerun()
-        ui.kpi_strip(features, scenario)
-        ui.route_cards(features, scenario)
+        ui.kpi_strip(routes)
+        ui.route_cards(routes)
         with st.expander("Table view"):
             st.dataframe(ui.route_table(features), hide_index=True, width="stretch")
 if run_turn:  # after the map is drawn, so it stays visible while the agent works

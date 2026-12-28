@@ -8,7 +8,8 @@ project brief (TE8315 Topic 5 and the general requirements, project_task.pdf pp.
   languages, off-topic and prompt-injection input, a vague question, a follow-up turn.
 
 Each case is checked automatically: expected tools (and key arguments) were called, the
-report has its sections, figures in the answer are backed by tool output, the answer is in
+report has its sections, every compared trade lane has a route decision that the answer
+repeats (decide_route), figures in the answer are backed by tool output, the answer is in
 the user's language, and how long the turn took. Uses the SJTU API (~60 requests, paced for
 its 10 requests/minute):
     python -m eval.requirements_suite            # all cases
@@ -22,13 +23,13 @@ import re
 import sys
 import time
 
+from agent import decision
 from agent.core import MODELS, run_agent
 from eval.baseline_eval import close, numbers_in, numeric_values
 
 RESULTS_DIR = pathlib.Path(__file__).with_name("results")
 PAUSE = 20  # seconds between cases, for the API's 10 requests/minute
-SECTIONS = ["Situation", "Affected links", "Route options", "Risk assessment", "Recommendations",
-            "Assumptions"]
+SECTIONS = ["Recommended route", "Situation", "Affected links", "Risk assessment", "Actions", "Assumptions"]
 
 
 def called(name, **want):
@@ -61,6 +62,25 @@ def lang(kind):
         return True
     check.label = f"answers in {kind}"
     return check
+
+
+def decision_checks(trace, answer, english=True):
+    """The route decision was submitted for every compared trade lane, and (in English answers)
+    the answer names each decided route's passages and its risk rating."""
+    checks = {}
+    if decision.comparisons(trace):
+        checks["route decision submitted"] = not decision.pending(trace)
+    latest = {(d["origin"], d["destination"]): d for d in (
+        e["result"] for e in trace if e["type"] == "tool" and e["name"] == "decide_route"
+        and "error" not in e["result"])}
+    chosen = [d["recommended"] for d in latest.values() if isinstance(d["recommended"], dict)]
+    if chosen and english:
+        text = answer.lower()
+        checks["answer matches the decision"] = all(
+            r["risk"].lower() in text and (not r["via"] or any(v.lower().split(" strait")[0].removeprefix("strait of ")
+                                                               in text for v in r["via"]))
+            for r in chosen)
+    return checks
 
 
 # id: (group, what it covers, conversation, tool checks, answer checks, full report expected)
@@ -173,6 +193,7 @@ def run_case(cid):
     answer = out["answer"]
     checks = {c.label: c(tools_) for c in tool_checks}
     checks |= {c.label: c(answer) for c in answer_checks}
+    checks |= decision_checks(out["trace"], answer, english=cid not in ("E4", "E5"))
     if full_report:
         missing = [s for s in SECTIONS if s.lower() not in answer.lower()]
         checks["all 6 report sections"] = not missing

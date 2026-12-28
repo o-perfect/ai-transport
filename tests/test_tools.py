@@ -3,10 +3,15 @@
 Run:  python -m unittest discover -s tests -t .
 Tests that need the internet (PortWatch, Google News) skip themselves when it is unreachable.
 """
+import json
 import math
 import pathlib
 import unittest
 
+import httpx2
+import requests
+
+import strait_risk
 from agent import network as net
 from agent import tools
 from unittest import mock
@@ -218,7 +223,7 @@ class LiveData(unittest.TestCase):
     def test_port_matching_and_events(self):
         try:
             ports = tools._portwatch_ports()
-        except RuntimeError as e:  # PortWatch rate limit or outage
+        except (RuntimeError, requests.RequestException) as e:  # PortWatch rate limit, outage or offline
             self.skipTest(str(e)[:80])
         if not ports:
             self.skipTest("PortWatch ports database unreachable")
@@ -255,9 +260,14 @@ class PortWatchOutage(unittest.TestCase):
     def test_portwatch_tools_are_not_retried_and_routes_still_run(self):
         replies = iter([
             ("", [{"id": "1", "name": "assess_chokepoint_risk", "arguments": '{"chokepoints": ["Suez Canal"]}'}], None),
-            ("", [{"id": "2", "name": "get_chokepoint_traffic", "arguments": '{"chokepoint": "Suez Canal"}'},
+            ("", [{"id": "5", "name": "get_news", "arguments": '{"query": "suez"}'},
+                  {"id": "2", "name": "get_chokepoint_traffic", "arguments": '{"chokepoint": "Suez Canal"}'},
                   {"id": "3", "name": "compare_routes",
                    "arguments": '{"origin": "Shanghai", "destination": "Rotterdam"}'}], None),
+            ("", [{"id": "4", "name": "decide_route", "arguments": json.dumps({
+                "comparison_id": "C1", "recommended_route_id": "baseline", "rationale": "ok",
+                "route_risks": [{"route_id": r, "risk": "Low", "reason": "news"}
+                                for r in ("baseline", "option_1", "option_2", "option_3")]})}], None),
             ("answer", [], None),
         ])
         calls = []
@@ -266,14 +276,19 @@ class PortWatchOutage(unittest.TestCase):
             calls.append(1)
             raise RuntimeError("PortWatch error for chokepoint1: {'code': 429, 'message': 'Too many requests.'}")
 
-        fns = {**core.FUNCTIONS, "assess_chokepoint_risk": down, "get_chokepoint_traffic": down}
+        fns = {**core.FUNCTIONS, "get_news": lambda query: {"maritime": []}, "assess_chokepoint_risk": down, "get_chokepoint_traffic": down}
         with (mock.patch.object(core, "_stream_completion", lambda *a: next(replies)),
-              mock.patch.object(core, "FUNCTIONS", fns)):
+              mock.patch.object(core, "FUNCTIONS", fns),
+              mock.patch.object(strait_risk, "assess_many", down)):
             out = core.run_agent([{"role": "user", "content": "x"}], client=object())
         tools_run = [e for e in out["trace"] if e["type"] == "tool"]
-        self.assertEqual(len(calls), 1)  # the second PortWatch call was answered without a request
-        self.assertTrue(all("not answering" in e["result"]["error"] for e in tools_run[:2]))
-        self.assertIn("baseline_route", tools_run[2]["result"])
+        by_name = {e["name"]: e["result"] for e in tools_run}
+        self.assertEqual(len(calls), 1)  # the later PortWatch calls were answered without a request
+        self.assertTrue(all("not answering" in by_name[n]["error"]
+                            for n in ("assess_chokepoint_risk", "get_chokepoint_traffic")))
+        self.assertIn("baseline_route", by_name["compare_routes"])
+        self.assertIn("unavailable", by_name["compare_routes"]["risk_evidence"])
+        self.assertEqual(by_name["decide_route"]["recommended"]["route_id"], "baseline")
         self.assertEqual(out["answer"], "answer")
 
     def test_other_errors_do_not_trip_the_guard(self):
@@ -296,7 +311,7 @@ class ModelFallback(unittest.TestCase):
         def read(client, kwargs, emit, content):
             self.asked.append(kwargs["model"])
             if kwargs["model"] in hanging:
-                raise openai.APITimeoutError(request=None)
+                raise openai.APITimeoutError(request=httpx2.Request("POST", core.BASE_URL))
             return "answer", [], None
 
         with mock.patch.object(core, "_read_stream", read), mock.patch.object(core.time, "sleep"):

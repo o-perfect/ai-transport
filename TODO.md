@@ -34,13 +34,11 @@ reality, deep-laden VLCCs usually go via Lombok/Makassar, and neither is in
 either chokepoint set. Check the real limit (Singapore Strait under-keel
 clearance rules), set it, and consider adding Lombok.
 
-### 1.2 The agent's "Risk assessment" rating comes from no tool
-`agent/core.py` (report format) asks the LLM for a Low/Medium/High/Critical rating, but no
-tool returns a risk score. The `risk_score` values in `data/chokepoints.json` aren't
-exposed to the agent. This goes against the system prompt's rule that numbers
-must come from tools. Either add a tool that computes a rating from evidence
-(see 2.1), or label the rating as the model's qualitative judgement. PR #2
-(strait openness HMM, `assess_chokepoint_risk`) adds such a tool.
+### 1.2 The overall "Risk assessment" rating is the model's judgement
+The rating per route is submitted with `decide_route` (`agent/decision.py`), which checks that every
+route is rated and that closed routes are Critical. The rating itself is still the LLM's qualitative
+judgement from the strait risk model and the news, not a computed score, and the overall rating in the
+answer is not checked against the route ratings.
 
 ### 1.3 The "2023 pre-crisis" baseline can include the crisis
 `agent/tools.py` (`chokepoint_traffic`) compares against the same window in 2023. Houthi attacks on
