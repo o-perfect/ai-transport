@@ -34,10 +34,11 @@ SCHEMA = {"type": "function", "function": {
         "recommended_route_id": {"type": "string",
                                  "description": f"The route to use, or '{NO_ROUTE}' if no route is acceptable"},
         "alternative_route_id": {"type": "string",
-                                 "description": "Fallback if the recommended route worsens. Omit if none is sensible"},
+                                 "description": f"Fallback if the recommended route worsens, or '{NO_ROUTE}' if none is "
+                                                "sensible. The answer may only name the alternative given here"},
         "rationale": {"type": "string", "description": "1-2 sentences: why this route, weighing risk against cost "
                                                        "and time, and when to switch to the alternative"},
-    }, "required": ["comparison_id", "route_risks", "recommended_route_id", "rationale"]}}}
+    }, "required": ["comparison_id", "route_risks", "recommended_route_id", "alternative_route_id", "rationale"]}}}
 
 
 def _results(trace, name):
@@ -115,12 +116,18 @@ def decide_route(trace, comparison_id, route_risks, recommended_route_id, ration
     for rid, chokes in shut.items():
         if chokes:  # not a matter of judgement
             risks[rid] = {"risk": "Critical", "reason": f"Not usable in this scenario: {', '.join(chokes)}"}
+    # A strait that ships have stopped using is never a low risk, whether or not it is flagged as closed.
+    evidence = comparison.get("risk_evidence") or {}
+    for rid, entry in risks.items():
+        idle = [c for c in routes[rid]["chokepoints"] if (evidence.get(c) or {}).get("state") == "Closed"]
+        if idle and RATINGS.index(entry["risk"]) < RATINGS.index("High"):
+            risks[rid] = {"risk": "High", "reason": f"Risk model: {', '.join(idle)} Closed. {entry['reason']}"}
     missing = [rid for rid in routes if rid not in risks]
     if missing:
         return {"error": f"Rate every route; missing: {missing}"}
 
-    recommended = None if recommended_route_id in (None, "", NO_ROUTE) else recommended_route_id
-    alternative = None if alternative_route_id in (None, "", NO_ROUTE) else alternative_route_id
+    recommended, alternative = (None if str(rid or NO_ROUTE).lower() == NO_ROUTE else rid
+                                for rid in (recommended_route_id, alternative_route_id))
     for role, rid in (("recommended", recommended), ("alternative", alternative)):
         if rid is None:
             continue
@@ -144,7 +151,7 @@ def decide_route(trace, comparison_id, route_risks, recommended_route_id, ration
     return {
         "comparison_id": comparison_id, "origin": comparison["origin"], "destination": comparison["destination"],
         "recommended": summary(recommended) if recommended else "No acceptable route",
-        "alternative": summary(alternative) if alternative else None,
+        "alternative": summary(alternative) if alternative else "None submitted: the answer must not name one",
         "route_risks": risks, "rationale": decision["rationale"],
         "note": "Recorded and shown on the user's map. The final answer must recommend exactly these routes "
                 "with these ratings.",

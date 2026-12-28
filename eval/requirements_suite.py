@@ -90,6 +90,12 @@ def decision_checks(trace, answer, english=True):
             r["risk"].lower() in text and (not r["via"] or any(v.lower().split(" strait")[0].removeprefix("strait of ")
                                                                in text for v in r["via"]))
             for r in chosen)
+    if latest and english:
+        # The map marks only a submitted alternative, so the answer may not name another one.
+        part = re.search(r"recommended route(.*?)\bsituation\b", answer, re.I | re.S)
+        named = re.findall(r"\balternative\b\**\s*(?::|\s[-–—])\W*(\w+)", part[1] if part else answer, re.I)
+        checks["alternative matches the decision"] = any(w.lower() not in ("none", "no", "not") for w in named) == any(
+            isinstance(d["alternative"], dict) for d in latest.values())
     return checks
 
 
@@ -160,8 +166,8 @@ CASES = {
                                              "did not recognise", "not recognised", "no port")], False),
     "E3": ("edge", "Chokepoint outside the routing network",
            ["The Strait of Dover is closed. What happens to ships from Rotterdam to New York?"],
-           [], [says("not supported", "not in the", "isn't", "not part", "not modelled", "cannot model",
-                     "does not", "no effect", "unaffected", "not affected")], False),
+           [], [says("not supported", "not in the", "not part", "not modelled", "not modeled", "cannot model",
+                     "can't model", "cannot be model", "can't be model", "not covered", "not include")], False),
     "E4": ("edge", "German question gets a German answer",
            ["Der Suezkanal ist gesperrt. Was bedeutet das für ein Containerschiff von Shanghai nach Hamburg?"],
            [called("compare_routes", blocked="suez")], [lang("de")], False),

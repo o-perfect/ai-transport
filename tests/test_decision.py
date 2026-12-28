@@ -86,6 +86,13 @@ class DecideRoute(unittest.TestCase):
         d = self.decide(route_risks=rate_all(self.r, "Low"))
         self.assertEqual(d["route_risks"]["baseline"]["risk"], "Critical")
 
+    def test_a_strait_the_model_sees_as_closed_is_at_least_high_risk(self):
+        self.r["risk_evidence"] = {"Cape of Good Hope": {"state": "Closed"}}
+        d = self.decide(route_risks=rate_all(self.r, "Low"))
+        self.assertEqual(d["route_risks"]["option_1"]["risk"], "High")
+        d = self.decide(route_risks=rate_all(self.r, "Critical"))
+        self.assertEqual(d["route_risks"]["option_1"]["risk"], "Critical")  # never lowered
+
     def test_no_acceptable_route(self):
         d = self.decide(recommended_route_id="none")
         self.assertIsNone(ui.decided_index(d["_geometry"], "recommended"))
@@ -137,6 +144,19 @@ class Evaluation(unittest.TestCase):
         via = trace[-1]["result"]["recommended"]["via"][-1]
         self.assertTrue(all(decision_checks(trace, f"Go via {via}: Medium risk").values()))
         self.assertFalse(decision_checks(trace, f"Go via {via}: Low risk")["answer matches the decision"])
+
+    def test_an_alternative_that_was_not_submitted_fails_the_suite(self):
+        r = comparison(blocked_chokepoints=["Suez Canal"])
+        label = "alternative matches the decision"
+        for submitted, text, ok in (("None", "**Alternative:** Malacca, High", False),
+                                    ("none", "**Alternative:** none", True), ("none", "", True),
+                                    ("option_2", "Alternative – Malacca, High", True), ("option_2", "", False)):
+            with self.subTest(submitted=submitted, text=text):
+                trace = [NEWS, event(r)]
+                trace.append(event(decision.decide_route(trace, "C1", rate_all(r), "option_1", "ok", submitted),
+                                   "decide_route"))
+                answer = f"1. **Recommended route** - Cape, Medium. {text}\n2. **Situation** - alternative: x"
+                self.assertEqual(decision_checks(trace, answer)[label], ok)
 
     def test_a_route_out_of_a_closed_gulf_fails_the_suite(self):
         r = comparison(origin="Ras Tanura", destination="Ningbo", vessel_type="vlcc",
