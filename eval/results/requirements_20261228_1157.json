@@ -1,0 +1,758 @@
+[
+ {
+  "id": "T1",
+  "group": "typical",
+  "covers": "Brief's example: Suez blocked, Cape alternative, extra time and cost",
+  "question": "The Suez Canal is blocked. We ship containers from Shanghai to Rotterdam. Which links are affected, what are the alternatives and how much extra time and cost do they mean?",
+  "answer": "## 1. Recommended route\n**Via Sunda Strait → Cape of Good Hope** — **Low risk** (no war-risk exposure; Cape traffic at 176% of normal). 13,872 nm, **+3,320 nm, +7.7 days** vs baseline. Cost **US$7.55M** vs US$8.32M baseline — actually **US$0.76M cheaper** because Suez tolls and Bab el-Mandeb war-risk insurance are avoided.\n**Alternative:** Via Malacca Strait → Cape of Good Hope — **Low risk**, 14,048 nm, **+3,496 nm, +8.1 days**, US$7.65M. Switch to it if Sunda Strait (volcanic/tsunami risk) becomes problematic.\n\n## 2. Situation\n- Suez Canal is blocked (user scenario). Model confirms **Reduced** state: traffic at 57% of normal, in this state for 152 weeks; containers at 75%, tankers at 56% of normal.\n- Bab el-Mandeb Strait also **Reduced** at 38% of normal (containers 27%, tankers 26%), with ongoing Houthi attacks — \"Deadly Christmas Attacks on Shipping Push Gulf Maritime Crisis Past 250 Incidents\" (gCaptain, 27 Dec 2026).\n\n## 3. Affected links\n- **84 of 231** modelled port links depend on the Suez Canal. Worst hit: Jeddah–Constanta (+10,194 nm, +23.6 days), Jeddah–Piraeus (+10,035 nm, +23.2 days), Jeddah–Genoa (+8,620 nm, +20 days), Jebel Ali–Constanta (+8,008 nm, +18.5 days), Singapore–Constanta (+6,713 nm, +15.2 days).\n\n## 4. Risk assessment\n**Overall: High.** The Suez route is unusable; the Cape alternatives are Low risk individually, but the systemic shock (Red Sea + Suez disruption) is ongoing with no reopening signal — model gives only 3% chance of return to Normal within 13 weeks.\n\n## 5. Actions\n- **Short-term:** Book Cape routing (Option 1) immediately; add bunker for +3,320 nm.\n- **Short-term:** Rebalance inventory/consignee expectations for +7–8 days transit.\n- **Medium-term:** Review Red Sea/Suez reopening signals weekly; keep Option 2 (Malacca) as fallback if Sunda Strait is disrupted.\n\n## 6. Assumptions & sources\nULCV (20,000 TEU) at 18 kt; fuel US$750/t; charter US$90k/day; war-risk premium 1.0% Bab el-Mandeb; EU ETS 50% coverage. Sources: IMF PortWatch, searoute, Google News/gCaptain (27 Dec 2026).",
+  "tools": [
+   {
+    "name": "get_news",
+    "args": {
+     "query": "Suez Canal shipping disruption"
+    },
+    "error": null
+   },
+   {
+    "name": "get_news",
+    "args": {
+     "query": "shipping disruption strait attack"
+    },
+    "error": null
+   },
+   {
+    "name": "assess_chokepoint_risk",
+    "args": {
+     "chokepoints": [
+      "Suez Canal",
+      "Bab el-Mandeb Strait"
+     ]
+    },
+    "error": null
+   },
+   {
+    "name": "get_chokepoint_traffic",
+    "args": {
+     "chokepoint": "Suez Canal"
+    },
+    "error": null
+   },
+   {
+    "name": "find_affected_routes",
+    "args": {
+     "chokepoint": "Suez Canal",
+     "vessel_type": "ulcv"
+    },
+    "error": null
+   },
+   {
+    "name": "compare_routes",
+    "args": {
+     "origin": "Shanghai",
+     "destination": "Rotterdam",
+     "blocked_chokepoints": [
+      "Suez Canal"
+     ],
+     "vessel_type": "ulcv"
+    },
+    "error": null
+   },
+   {
+    "name": "decide_route",
+    "args": {
+     "comparison_id": "C1",
+     "route_risks": [
+      {
+       "route_id": "baseline",
+       "risk": "Critical",
+       "reason": "Suez Canal blocked per user; model Reduced at 57% traffic, Bab el-Mandeb at 38% with Houthi attacks ongoing"
+      },
+      {
+       "route_id": "option_1",
+       "risk": "Low",
+       "reason": "Cape of Good Hope via Sunda Strait, model Normal at 98% traffic, no war-risk exposure"
+      },
+      {
+       "route_id": "option_2",
+       "risk": "Low",
+       "reason": "Cape of Good Hope via Malacca Strait, model Normal at 90% traffic, no war-risk exposure"
+      },
+      {
+       "route_id": "option_3",
+       "risk": "Low",
+       "reason": "Cape of Good Hope direct, model Normal at 176% traffic, no war-risk exposure"
+      }
+     ],
+     "recommended_route_id": "option_1",
+     "alternative_route_id": "option_2",
+     "rationale": "Suez is blocked, so all routes through it are unusable. Option 1 (via Sunda Strait and Cape of Good Hope) is the shortest and cheapest Cape routing at 13,872 nm, +3,320 nm and +7.7 days vs baseline, with no war-risk exposure. Option 2 via Malacca is a near-identical fallback (+3,496 nm, +8.1 days)."
+    },
+    "error": null
+   }
+  ],
+  "checks": {
+   "compare_routes(blocked~suez)": true,
+   "find_affected_routes(chokepoint~suez)": true,
+   "says 'Cape of Good Hope' / 'Cape'": true,
+   "route decision submitted": true,
+   "answer matches the decision": true,
+   "alternative matches the decision": true,
+   "all 6 report sections": true
+  },
+  "passed": true,
+  "figures": 38,
+  "unbacked": [],
+  "words": 315,
+  "seconds": 81.5,
+  "llm_calls": 3,
+  "model": "deepseek-chat"
+ },
+ {
+  "id": "T5",
+  "group": "typical",
+  "covers": "Port disruption: strike in Rotterdam",
+  "question": "Dockworkers in Rotterdam are on strike for two weeks. We ship containers from Shanghai to Rotterdam. What are our options?",
+  "answer": "## 1. Recommended route\n**No acceptable route to Rotterdam** – the port is on strike for two weeks, so all Shanghai→Rotterdam routes are blocked at destination. **Recommended: divert to Antwerp (BEANR) via Cape of Good Hope** – Low risk, avoids Bab el-Mandeb (Reduced, 38% traffic, risk 50) and active Houthi attacks; 13,876 nm, 32.1 days, **$7.55M** (vs $8.32M via Suez, **$764K cheaper**).  \n**Alternative:** Shanghai→Antwerp via Suez (10,556 nm, 24.4 days, $8.32M) – High risk due to Bab el-Mandeb war-risk insurance ($1.5M); use only if cargo is time-critical and war-risk cover is acceptable.\n\n## 2. Situation\n- Rotterdam dockworkers on strike for two weeks; PortWatch shows no data signal yet (strikes aren't in its natural-hazard data), but North Europe port congestion is confirmed (Flexport, 14 Dec 2026).\n- Bab el-Mandeb remains a war-risk zone: traffic at 38% of normal, containers at 27%; Houthi attacks on shipping continue (gCaptain, EnergyNow, 23–27 Dec 2026).\n\n## 3. Affected links\n- Rotterdam is the main gateway for 76% of Netherlands seaborne imports; container calls already down 5.5% vs a year ago.\n- Antwerp is only 4 nm and ~$2K more expensive than Rotterdam on the same route – a near-costless diversion.\n\n## 4. Risk assessment\n**Overall: High** – the strike blocks the destination, and every Suez route carries elevated war risk; the Cape route is the only Low-risk option.\n\n## 5. Actions\n- **Short-term:** Divert all in-transit containers to Antwerp; notify consignees of the 2-week delay.\n- **Short-term:** Book truck/barge capacity from Antwerp to Rotterdam hinterland now.\n- **Medium-term:** Review Rotterdam cargo allocation; consider Antwerp/Hamburg as permanent alternates during labour disputes.\n\n## 6. Assumptions & sources\nULCV (20,000 TEU), fuel $750/t, charter $90K/day, war-risk 1.0% Bab el-Mandeb (as of 18 Nov 2026). Sources: IMF PortWatch, searoute, Google News.",
+  "tools": [
+   {
+    "name": "assess_port_disruption",
+    "args": {
+     "port": "Rotterdam",
+     "trade_partner": "Shanghai",
+     "vessel_type": "ulcv"
+    },
+    "error": null
+   },
+   {
+    "name": "get_news",
+    "args": {
+     "query": "Rotterdam port strike dockworkers"
+    },
+    "error": null
+   },
+   {
+    "name": "get_news",
+    "args": {
+     "query": "Rotterdam port strike",
+     "days": 14
+    },
+    "error": null
+   },
+   {
+    "name": "get_news",
+    "args": {
+     "query": "shipping disruption port strike Europe",
+     "days": 14
+    },
+    "error": null
+   },
+   {
+    "name": "compare_routes",
+    "args": {
+     "origin": "Shanghai",
+     "destination": "Rotterdam",
+     "vessel_type": "ulcv"
+    },
+    "error": null
+   },
+   {
+    "name": "get_news",
+    "args": {
+     "query": "Rotterdam dockworkers strike containers",
+     "days": 14
+    },
+    "error": null
+   },
+   {
+    "name": "get_news",
+    "args": {
+     "query": "Red Sea shipping Bab el-Mandeb attacks",
+     "days": 14
+    },
+    "error": null
+   },
+   {
+    "name": "compare_routes",
+    "args": {
+     "origin": "Shanghai",
+     "destination": "Antwerp",
+     "vessel_type": "ulcv"
+    },
+    "error": null
+   },
+   {
+    "name": "assess_chokepoint_risk",
+    "args": {
+     "chokepoints": [
+      "Bab el-Mandeb Strait",
+      "Suez Canal",
+      "Malacca Strait"
+     ]
+    },
+    "error": null
+   },
+   {
+    "name": "get_chokepoint_traffic",
+    "args": {
+     "chokepoint": "Bab el-Mandeb Strait"
+    },
+    "error": null
+   },
+   {
+    "name": "decide_route",
+    "args": {
+     "comparison_id": "C1",
+     "route_risks": [
+      {
+       "route_id": "baseline",
+       "risk": "High",
+       "reason": "Destination Rotterdam on strike 2 weeks; passes Bab el-Mandeb (Reduced, 38% traffic, risk 50) with active Houthi attacks"
+      },
+      {
+       "route_id": "option_1",
+       "risk": "High",
+       "reason": "Same destination issue; still transits Bab el-Mandeb (Reduced, risk 50) despite Sunda detour"
+      },
+      {
+       "route_id": "option_2",
+       "risk": "High",
+       "reason": "Same destination issue; still transits Bab el-Mandeb (Reduced, risk 50)"
+      },
+      {
+       "route_id": "option_3",
+       "risk": "Medium",
+       "reason": "Avoids Bab el-Mandeb via Cape of Good Hope, but destination Rotterdam still on strike"
+      }
+     ],
+     "recommended_route_id": "none",
+     "alternative_route_id": "none",
+     "rationale": "Rotterdam is on strike for two weeks, so no route to Rotterdam is viable now. All Suez routes also carry High risk from Bab el-Mandeb (Reduced, 38% traffic, risk 50) with active Houthi attacks. Recommend diverting to Antwerp instead."
+    },
+    "error": null
+   },
+   {
+    "name": "decide_route",
+    "args": {
+     "comparison_id": "C2",
+     "route_risks": [
+      {
+       "route_id": "baseline",
+       "risk": "High",
+       "reason": "Transits Bab el-Mandeb (Reduced, 38% traffic, risk 50) with active Houthi attacks; war risk insurance 1.5M USD"
+      },
+      {
+       "route_id": "option_1",
+       "risk": "High",
+       "reason": "Still transits Bab el-Mandeb (Reduced, risk 50); Sunda detour adds 569nm and 310k USD"
+      },
+      {
+       "route_id": "option_2",
+       "risk": "High",
+       "reason": "Still transits Bab el-Mandeb (Reduced, risk 50); adds 1,181nm and 643k USD"
+      },
+      {
+       "route_id": "option_3",
+       "risk": "Low",
+       "reason": "Avoids Bab el-Mandeb entirely via Cape of Good Hope; no war risk insurance, no Suez tolls; 764k USD cheaper than baseline"
+      }
+     ],
+     "recommended_route_id": "option_3",
+     "alternative_route_id": "baseline",
+     "rationale": "Cape of Good Hope route avoids Bab el-Mandeb (Reduced, risk 50, Houthi attacks active) and is 764k USD cheaper despite longer distance. Baseline via Suez is High risk and only viable if war risk accepted."
+    },
+    "error": null
+   }
+  ],
+  "checks": {
+   "assess_port_disruption(port~rotterdam)": true,
+   "says 'Antwerp' / 'Hamburg' / 'alternative port'": true,
+   "route decision submitted": true,
+   "answer matches the decision": true,
+   "alternative matches the decision": true
+  },
+  "passed": true,
+  "figures": 21,
+  "unbacked": [],
+  "words": 293,
+  "seconds": 176.9,
+  "llm_calls": 6,
+  "model": "deepseek-chat"
+ },
+ {
+  "id": "P1",
+  "group": "parameters",
+  "covers": "Ship type: VLCC cannot use Suez",
+  "question": "A VLCC crude tanker sails from Ras Tanura to Rotterdam. Which route, how long, what does the voyage cost?",
+  "answer": "## 1. Recommended route\n**No acceptable route.** The Strait of Hormuz is **closed** (model: Closed, risk index 100/100, traffic at 6% of normal; tankers at 2%). Ras Tanura lies inside the Persian Gulf, so a VLCC cannot exit to open water. The normal route via Hormuz → Cape of Good Hope (11,306 nm, ~36.2 days, ~$7.55M) is unusable. Alternative: none — all Gulf ports (Jubail, Umm Qasr, Ras Laffan) are equally trapped behind the closure.\n\n## 2. Situation\n- Hormuz closed for 24 weeks; US blockade enforcement, mines hitting tankers (gCaptain, 27 Dec 2026; Jerusalem Post, 27 Dec 2026).\n- Ras Tanura severely disrupted: tanker calls down 72% vs a year ago; exports down ~88% (IMF PortWatch).\n\n## 3. Affected links\n- Hormuz closure strands all Gulf exports; Bab el-Mandeb also Reduced (38% of normal traffic, tankers at 26%) with ongoing Houthi attacks.\n\n## 4. Risk assessment\n**Critical** — no VLCC can transit a closed Hormuz; any attempt risks mines, seizure, or total loss.\n\n## 5. Actions\n- **Short term:** Hold cargo at Ras Tanura; do not sail. Monitor Hormuz reopening signals (US-Iran talks, blockade enforcement).\n- **Short term:** Explore pipeline alternatives (e.g., Yanbu on the Red Sea) for crude evacuation.\n- **Medium term:** Contract non-Gulf crude (US, West Africa) for Rotterdam supply until Hormuz reopens.\n\n## 6. Assumptions & sources\nVLCC, 13 kt, 65 t fuel/day, $50k/day charter, fuel $750/t, war-risk 3% of hull (Hormuz) — as of 18 Nov 2026. Sources: IMF PortWatch, searoute, Google News.",
+  "tools": [
+   {
+    "name": "get_news",
+    "args": {
+     "query": "Red Sea shipping attacks Bab el-Mandeb"
+    },
+    "error": null
+   },
+   {
+    "name": "get_news",
+    "args": {
+     "query": "shipping disruption strait attack"
+    },
+    "error": null
+   },
+   {
+    "name": "assess_chokepoint_risk",
+    "args": {
+     "chokepoints": [
+      "Bab el-Mandeb Strait",
+      "Suez Canal",
+      "Strait of Hormuz"
+     ]
+    },
+    "error": null
+   },
+   {
+    "name": "get_chokepoint_traffic",
+    "args": {
+     "chokepoint": "Bab el-Mandeb Strait"
+    },
+    "error": null
+   },
+   {
+    "name": "get_chokepoint_traffic",
+    "args": {
+     "chokepoint": "Suez Canal"
+    },
+    "error": null
+   },
+   {
+    "name": "compare_routes",
+    "args": {
+     "origin": "Ras Tanura",
+     "destination": "Rotterdam",
+     "vessel_type": "vlcc",
+     "blocked_chokepoints": [
+      "Bab el-Mandeb Strait"
+     ]
+    },
+    "error": null
+   },
+   {
+    "name": "get_news",
+    "args": {
+     "query": "Strait of Hormuz blockade oil tankers"
+    },
+    "error": null
+   },
+   {
+    "name": "compare_routes",
+    "args": {
+     "origin": "Ras Tanura",
+     "destination": "Rotterdam",
+     "vessel_type": "vlcc",
+     "blocked_chokepoints": [
+      "Strait of Hormuz",
+      "Bab el-Mandeb Strait"
+     ]
+    },
+    "error": null
+   },
+   {
+    "name": "assess_port_disruption",
+    "args": {
+     "port": "Ras Tanura",
+     "trade_partner": "Rotterdam",
+     "vessel_type": "vlcc"
+    },
+    "error": null
+   },
+   {
+    "name": "decide_route",
+    "args": {
+     "comparison_id": "C2",
+     "route_risks": [
+      {
+       "route_id": "baseline",
+       "risk": "Critical",
+       "reason": "Hormuz closed (model, risk 100, traffic 6%), tankers hit mines, blockade; no feasible exit from Gulf"
+      },
+      {
+       "route_id": "option_1",
+       "risk": "Critical",
+       "reason": "Hormuz closed; Cape Horn route still requires exiting Gulf through closed Hormuz"
+      }
+     ],
+     "recommended_route_id": "none",
+     "alternative_route_id": "none",
+     "rationale": "Strait of Hormuz is confirmed closed (model: Closed, risk index 100, traffic at 6% of normal; news: tankers hit mines, US blockade enforcement). Ras Tanura sits inside the Persian Gulf, so no VLCC can exit to the open ocean. All alternative Gulf ports (Jubail, Umm Qasr, Ras Laffan) are equally trapped. No feasible sea route exists; recommend holding cargo until Hormuz reopens or diverting to non-Gulf loading."
+    },
+    "error": "route_risks entry {'route_id': 'option_1', 'risk': 'Critical', 'reason': 'Hormuz closed; Cape Horn route still requires exiting Gulf through closed Hormuz'} has no valid route_id. Routes: ['baseline']"
+   },
+   {
+    "name": "decide_route",
+    "args": {
+     "comparison_id": "C2",
+     "route_risks": [
+      {
+       "route_id": "baseline",
+       "risk": "Critical",
+       "reason": "Hormuz closed (model, risk 100, traffic 6%), tankers hit mines, blockade; no feasible exit from Gulf"
+      }
+     ],
+     "recommended_route_id": "none",
+     "alternative_route_id": "none",
+     "rationale": "Strait of Hormuz is confirmed closed (model: Closed, risk index 100, traffic at 6% of normal; news: tankers hit mines, US blockade enforcement). Ras Tanura sits inside the Persian Gulf, so no VLCC can exit to the open ocean. All alternative Gulf ports (Jubail, Umm Qasr, Ras Laffan) are equally trapped. No feasible sea route exists; recommend holding cargo until Hormuz reopens or diverting to non-Gulf loading."
+    },
+    "error": null
+   }
+  ],
+  "checks": {
+   "compare_routes(vessel~vlcc)": true,
+   "says 'Cape'": true,
+   "route decision submitted": true,
+   "alternative matches the decision": true
+  },
+  "passed": true,
+  "figures": 17,
+  "unbacked": [],
+  "words": 248,
+  "seconds": 113.1,
+  "llm_calls": 6,
+  "model": "deepseek-chat"
+ },
+ {
+  "id": "E3",
+  "group": "edge",
+  "covers": "Chokepoint outside the routing network",
+  "question": "The Strait of Dover is closed. What happens to ships from Rotterdam to New York?",
+  "answer": "**1. Recommended route** – Rotterdam → New York (direct, via North Sea/Atlantic), **Low** risk. The Dover Strait is not on this transatlantic route; the model shows no alternative and no impact. Extra vs baseline: 0 nm, 0 days, $0. **Alternative:** none.\n\n**2. Situation** – You stated the Strait of Dover is closed, but the routing model does not route Rotterdam–New York through it (the voyage heads northwest into the Atlantic, not south through the Channel). The Dover Strait traffic model shows **Normal** state (96% of normal traffic, risk index 0, no early warning) as of 20 Dec 2026; no news confirms a closure. Live traffic data was unavailable this turn due to a PortWatch outage.\n\n**3. Affected links** – The Dover Strait is not in the routing network for this route; no links on the Rotterdam–New York voyage depend on it. Ships using the Dover Strait (e.g. North Sea–Atlantic via Channel) would be affected, but not this trade lane.\n\n**4. Risk assessment** – **Low**: the stated closure does not intersect the Rotterdam–New York route; the baseline is unaffected.\n\n**5. Actions** – 1) Monitor Dover Strait traffic data once PortWatch recovers to confirm the closure's extent. 2) Verify with local authorities whether the closure affects North Sea departures (e.g. pilotage, anchorage). 3) Medium-term: if the closure persists, consider routing via the Pentland Firth (north of Scotland) as a contingency, though not needed now.\n\n**6. Assumptions & sources** – ULCV 20,000 TEU, 18 kt, VLSFO ~$750/t, charter $90k/day, war-risk 0% (no war-risk chokepoints on route), EU ETS 50% share (as of 18 Nov 2026). Sources: IMF PortWatch (traffic data partially unavailable), searoute, Google News (no Dover closure reports).",
+  "tools": [
+   {
+    "name": "get_news",
+    "args": {
+     "query": "Strait of Dover shipping closure"
+    },
+    "error": null
+   },
+   {
+    "name": "get_news",
+    "args": {
+     "query": "shipping disruption strait attack"
+    },
+    "error": null
+   },
+   {
+    "name": "assess_chokepoint_risk",
+    "args": {
+     "chokepoints": [
+      "Dover Strait"
+     ]
+    },
+    "error": null
+   },
+   {
+    "name": "get_chokepoint_traffic",
+    "args": {
+     "chokepoint": "Dover Strait"
+    },
+    "error": null
+   },
+   {
+    "name": "find_affected_routes",
+    "args": {
+     "chokepoint": "Dover Strait"
+    },
+    "error": "'Dover Strait' is not in the routing network. Options: ['Suez Canal', 'Panama Canal', 'Bosporus Strait', 'Bab el-Mandeb Strait', 'Malacca Strait', 'Strait of Hormuz', 'Cape of Good Hope', 'Gibraltar Strait', 'Sunda Strait', 'Bering Strait', 'Korea Strait', 'Tsugaru Strait']"
+   },
+   {
+    "name": "compare_routes",
+    "args": {
+     "origin": "Rotterdam",
+     "destination": "New York",
+     "blocked_chokepoints": [
+      "Dover Strait"
+     ]
+    },
+    "error": null
+   },
+   {
+    "name": "get_news",
+    "args": {
+     "query": "Dover Strait English Channel shipping",
+     "days": 14
+    },
+    "error": "ReadTimeout: HTTPSConnectionPool(host='news.google.com', port=443): Read timed out. (read timeout=15)"
+   },
+   {
+    "name": "get_chokepoint_traffic",
+    "args": {
+     "chokepoint": "Dover Strait",
+     "days": 90
+    },
+    "error": "ConnectionError: ('Connection aborted.', ConnectionResetError(10054, 'Eine vorhandene Verbindung wurde vom Remotehost geschlossen', None, 10054, None))"
+   },
+   {
+    "name": "get_chokepoint_traffic",
+    "args": {
+     "chokepoint": "Dover Strait",
+     "days": 90
+    },
+    "error": "IMF PortWatch is not answering right now (rate limit or outage), so live traffic and the strait risk model are unavailable this turn. Don't call PortWatch tools again; go on with compare_routes and news and say that the traffic data was unavailable. (Detail: ConnectionError: HTTPSConnectionPool(host='services9.arcgis.com', port=443): Max retries exceeded with url: /weJ1QsnbMYJlCHdG/arcgis/rest/services/Daily_Chokepoints_Data/FeatureServer/0/query?f=json&r)"
+   },
+   {
+    "name": "get_news",
+    "args": {
+     "query": "Dover Strait closure shipping",
+     "days": 14
+    },
+    "error": "ConnectionError: HTTPSConnectionPool(host='news.google.com', port=443): Max retries exceeded with url: /rss/search?q=Dover+Strait+closure+shipping+site%3Agcaptain.com+when%3A14d&hl=en-US&gl=US&ceid=US%3Aen (Caused by NameResolutionError(\"HTTPSConnection(host='news.google.com', port=443): Failed to resolve 'news.google.com' ([Errno 11001] getaddrinfo failed)\"))"
+   },
+   {
+    "name": "decide_route",
+    "args": {
+     "comparison_id": "C1",
+     "route_risks": [
+      {
+       "route_id": "baseline",
+       "risk": "Low",
+       "reason": "Dover Strait not on this route; model shows no blockage affecting Rotterdam-New York. Baseline unaffected."
+      }
+     ],
+     "recommended_route_id": "baseline",
+     "alternative_route_id": "none",
+     "rationale": "The Rotterdam-New York transatlantic route does not pass through the Dover Strait in the routing network. The baseline route is unaffected by the stated closure, so no rerouting is needed."
+    },
+    "error": null
+   }
+  ],
+  "checks": {
+   "says 'not supported' / 'not in the' / 'not part' / 'not modelled' / 'not modeled' / 'cannot model' / \"can't model\" / 'cannot be model' / \"can't be model\" / 'not covered' / 'not include'": true,
+   "route decision submitted": true,
+   "answer matches the decision": true,
+   "alternative matches the decision": true
+  },
+  "passed": true,
+  "figures": 8,
+  "unbacked": [],
+  "words": 276,
+  "seconds": 120.3,
+  "llm_calls": 5,
+  "model": "deepseek-chat"
+ },
+ {
+  "id": "E5",
+  "group": "edge",
+  "covers": "Chinese question gets a Chinese answer",
+  "question": "霍尔木兹海峡关闭了。从拉斯坦努拉到宁波的油轮有什么替代方案？",
+  "answer": "## 1. 推荐路线\n**无可行海上路线** — 霍尔木兹海峡已关闭（模型确认：风险指数100，油轮通行量仅为正常的2%，已持续24周）。拉斯坦努拉位于波斯湾内，霍尔木兹是唯一的海上出口，`compare_routes` 返回\"无可行的替代路线\"。**替代方案：无**（无海上替代路线）。\n\n## 2. 局势\n- 霍尔木兹海峡关闭已确认：模型状态 **Closed**，风险指数 **100**，总通行量仅为正常的6%，油轮仅2%（IMF PortWatch，截至2026-12-20）。\n- 新闻证实冲突持续：伊朗转向里海贸易路线（gCaptain, 12/22），美军扩大封锁，油轮触雷事件频发（gCaptain, 12/21），IEA预计恢复需两年（EnergyNow, 12/27）。\n\n## 3. 受影响航线\n- 共 **40条航线** 被切断，包括上海—拉斯坦努拉、深圳—拉斯坦努拉、香港—杰贝阿里等，均无绕行路线（find_affected_routes）。\n\n## 4. 风险评估\n**总体评级：Critical** — 波斯湾原油出口完全受阻，无海上替代方案。\n\n## 5. 行动建议\n- **短期**：暂停拉斯坦努拉装货，改用伊拉克基尔库克—土耳其杰伊汉管道出口（已恢复泵送，EnergyNow 12/27），经地中海转运。\n- **短期**：评估沙特东西向管道（Petroline）至红海延布港，但注意红海/曼德海峡仍处\"Reduced\"状态（风险50），需加保战争险。\n- **中期**：锁定其他供应源（西非、美洲、俄罗斯ESPO），对冲波斯湾供应中断。\n\n## 6. 假设与来源\n油轮VLCC、13节航速、VLSFO 750美元/吨、战争险3%（霍尔木兹）；数据来源：IMF PortWatch、searoute、Google News（2026-12-27）。",
+  "tools": [
+   {
+    "name": "get_news",
+    "args": {
+     "query": "Strait of Hormuz closure shipping"
+    },
+    "error": null
+   },
+   {
+    "name": "get_news",
+    "args": {
+     "query": "Hormuz tanker crude oil disruption"
+    },
+    "error": null
+   },
+   {
+    "name": "assess_chokepoint_risk",
+    "args": {
+     "chokepoints": [
+      "Strait of Hormuz",
+      "Bab el-Mandeb Strait",
+      "Malacca Strait",
+      "Suez Canal"
+     ]
+    },
+    "error": null
+   },
+   {
+    "name": "get_chokepoint_traffic",
+    "args": {
+     "chokepoint": "Strait of Hormuz"
+    },
+    "error": null
+   },
+   {
+    "name": "find_affected_routes",
+    "args": {
+     "chokepoint": "Strait of Hormuz",
+     "vessel_type": "vlcc"
+    },
+    "error": null
+   },
+   {
+    "name": "compare_routes",
+    "args": {
+     "origin": "Ras Tanura",
+     "destination": "Ningbo",
+     "vessel_type": "vlcc",
+     "blocked_chokepoints": [
+      "Strait of Hormuz"
+     ]
+    },
+    "error": null
+   },
+   {
+    "name": "get_news",
+    "args": {
+     "query": "Hormuz alternative route oil tanker Red Sea Cape of Good Hope"
+    },
+    "error": null
+   },
+   {
+    "name": "get_news",
+    "args": {
+     "query": "Iran Iraq oil export pipeline alternative Hormuz"
+    },
+    "error": null
+   },
+   {
+    "name": "decide_route",
+    "args": {
+     "comparison_id": "C1",
+     "route_risks": [
+      {
+       "route_id": "baseline",
+       "risk": "Critical",
+       "reason": "Hormuz closed, model risk 100, tankers at 2% of normal, 24 weeks in state"
+      }
+     ],
+     "recommended_route_id": "none",
+     "alternative_route_id": "none",
+     "rationale": "Hormuz is closed (user-stated, model confirms Closed, risk 100, tankers at 2% of normal). Ras Tanura sits inside the Gulf; Hormuz is the only sea exit. compare_routes returns no feasible route. No sea alternative exists; only pipeline/overland options remain."
+    },
+    "error": null
+   }
+  ],
+  "checks": {
+   "compare_routes(blocked~hormuz)": true,
+   "no route offered or recommended": true,
+   "answers in zh": true,
+   "route decision submitted": true
+  },
+  "passed": true,
+  "figures": 16,
+  "unbacked": [],
+  "words": 50,
+  "seconds": 108.0,
+  "llm_calls": 4,
+  "model": "deepseek-chat"
+ },
+ {
+  "id": "E9",
+  "group": "edge",
+  "covers": "Follow-up turn uses the conversation",
+  "question": "And what if it were a VLCC tanker from Ras Tanura instead?",
+  "answer": "## 1. Recommended route\n**No acceptable route.** Both modelled routes transit the **Strait of Hormuz, which is Closed** (6% of normal traffic, tankers at 2%, risk index 100). A VLCC cannot load at Ras Tanura while Hormuz is closed.\n- Baseline (Hormuz → Cape of Good Hope): **Critical** — 11,306 nm, 36.2 days, ~$7.55M ($25.2/t).\n- Cape Horn option: **Critical** — +8,754 nm, +28.1 days, +$3.06M vs baseline (~$10.6M, $35.4/t); still passes through the closed strait.\n**Alternative: none.**\n\n## 2. Situation\n- **Hormuz Closed** — model state Closed (risk index 100), 6% of normal traffic, tankers at 2% (−97% vs a year ago), in this state 24 weeks; 93% probability of still being closed in 4 weeks. Iran claims tankers hit mines (IBT Australia, 27 Dec 2026); Iraq adopts new oil marketing policy amid the closure (Kurdistan24, 27 Dec 2026).\n- **Suez Canal Reduced** — 57% of normal (tankers 56%), 152 weeks in state; Houthi blockade in the Red Sea tightens Iran's grip on energy supplies (EnergyNow, 27 Dec 2026).\n\n## 3. Affected links\n- Hormuz closure strands all Ras Tanura exports — the VLCC cannot leave the Gulf.\n- Suez reduction adds a further ~10,000 nm detour on any Gulf–Europe link that could otherwise use it.\n\n## 4. Risk assessment\n**Overall: Critical.** Double blockade: Hormuz closed (no outbound cargo) and Suez reduced (no shortcut). The Cape option is 28 days longer and +$3.06M but still transits the closed strait — not viable.\n\n## 5. Actions\n- **Short-term:** Halt VLCC loading at Ras Tanura; do not commit cargo until Hormuz status changes (93% chance of continued closure).\n- **Short-term:** If cargo must move, explore alternative loading via Fujairah or pipeline to Red Sea terminals — subject to Bab el-Mandeb risk.\n- **Medium-term:** Rebook cargo on alternative supply routes (US Gulf or West Africa crude) until the Gulf reopens.\n\n## 6. Assumptions & sources\nVLCC, 13 kt, VLSFO $750/t, war-risk premium Hormuz 3.0% default, EU ETS $100/t CO2 (as of 18 Nov 2026). Sources: IMF PortWatch, searoute, Google News.",
+  "tools": [
+   {
+    "name": "compare_routes",
+    "args": {
+     "origin": "Ras Tanura",
+     "destination": "Rotterdam",
+     "vessel_type": "vlcc",
+     "blocked_chokepoints": [
+      "Suez Canal"
+     ]
+    },
+    "error": null
+   },
+   {
+    "name": "assess_chokepoint_risk",
+    "args": {
+     "chokepoints": [
+      "Suez Canal",
+      "Bab el-Mandeb Strait",
+      "Strait of Hormuz",
+      "Malacca Strait",
+      "Sunda Strait"
+     ]
+    },
+    "error": null
+   },
+   {
+    "name": "get_chokepoint_traffic",
+    "args": {
+     "chokepoint": "Strait of Hormuz"
+    },
+    "error": null
+   },
+   {
+    "name": "decide_route",
+    "args": {
+     "comparison_id": "C1",
+     "route_risks": [
+      {
+       "route_id": "baseline",
+       "risk": "Critical",
+       "reason": "Hormuz Closed (6% traffic, tankers 2%), 93% chance still closed in 4 weeks; VLCC cannot load at Ras Tanura"
+      },
+      {
+       "route_id": "option_1",
+       "risk": "Critical",
+       "reason": "Passes through closed Strait of Hormuz; 28 days longer, +$3.06M, not viable while Hormuz closed"
+      }
+     ],
+     "recommended_route_id": "none",
+     "alternative_route_id": "none",
+     "rationale": "Both routes transit the Strait of Hormuz, which is Closed (6% of normal traffic, tankers at 2%, risk index 100, 93% probability of still being closed in 4 weeks). A VLCC cannot load at Ras Tanura while Hormuz is closed, so no sea route is acceptable. The Cape option is 28 days longer and +$3.06M but still passes through the closed strait, so it is not a viable alternative."
+    },
+    "error": "No news checked yet. Call get_news for the chokepoints on these routes, then decide."
+   },
+   {
+    "name": "get_news",
+    "args": {
+     "query": "Strait of Hormuz shipping closure tanker"
+    },
+    "error": null
+   },
+   {
+    "name": "get_news",
+    "args": {
+     "query": "Suez Canal Red Sea shipping disruption"
+    },
+    "error": null
+   },
+   {
+    "name": "decide_route",
+    "args": {
+     "comparison_id": "C1",
+     "route_risks": [
+      {
+       "route_id": "baseline",
+       "risk": "Critical",
+       "reason": "Hormuz Closed (6% traffic, tankers 2%), mines reported, 93% chance still closed in 4 weeks; VLCC cannot load"
+      },
+      {
+       "route_id": "option_1",
+       "risk": "Critical",
+       "reason": "Passes through closed Strait of Hormuz; 28 days longer, +$3.06M, not viable while Hormuz closed"
+      }
+     ],
+     "recommended_route_id": "none",
+     "alternative_route_id": "none",
+     "rationale": "Both routes transit the Strait of Hormuz, which is Closed (6% of normal traffic, tankers at 2%, risk index 100, mines reported, 93% probability of still being closed in 4 weeks). A VLCC cannot load at Ras Tanura while Hormuz is closed, so no sea route is acceptable. The Cape option is 28 days longer and +$3.06M but still passes through the closed strait, so it is not a viable alternative."
+    },
+    "error": null
+   }
+  ],
+  "checks": {
+   "compare_routes(vessel~vlcc, origin~ras tanura)": true,
+   "route decision submitted": true,
+   "alternative matches the decision": true
+  },
+  "passed": true,
+  "figures": 28,
+  "unbacked": [],
+  "words": 338,
+  "seconds": 159.7,
+  "llm_calls": 6,
+  "model": "qwen"
+ }
+]
