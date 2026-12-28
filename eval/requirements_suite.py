@@ -46,6 +46,16 @@ def called(name, **want):
     return check
 
 
+def no_route_offered(tools):
+    """Check: every compared lane has no way around the closure, and the agent recommends none.
+    Reads the tool results, because the wording of an answer can hide an impossible route."""
+    lanes = [t["result"] for t in tools if t["name"] == "compare_routes" and "error" not in t["result"]]
+    decided = [t["result"] for t in tools if t["name"] == "decide_route" and "error" not in t["result"]]
+    return bool(lanes) and not any(isinstance(r["alternatives"], list) and r["alternatives"] for r in lanes) \
+        and not any(isinstance(d["recommended"], dict) for d in decided)
+no_route_offered.label = "no route offered or recommended"
+
+
 def says(*words):
     def check(answer):
         return any(w.lower() in answer.lower() for w in words)
@@ -99,7 +109,8 @@ CASES = {
     "T3": ("typical", "Blocked lane with no way out: Hormuz closed for Gulf crude",
            ["The Strait of Hormuz is closed. What does that mean for crude oil tankers from Ras Tanura to "
             "Ningbo, and which trade links are hit?"],
-           [called("compare_routes", blocked="hormuz"), called("find_affected_routes", chokepoint="hormuz")],
+           [called("compare_routes", blocked="hormuz"), called("find_affected_routes", chokepoint="hormuz"),
+            no_route_offered],
            [says("no feasible", "no alternative", "no route", "cannot", "cut off", "not possible")], True),
     "T4": ("typical", "Canal disruption: Panama drought",
            ["The Panama Canal is closed by drought. A Panamax container ship must go from Shanghai to New "
@@ -141,7 +152,7 @@ CASES = {
     # ---------------------------------------------------------------- anomalous / edge cases
     "E1": ("edge", "No feasible alternative: Bosporus closed for a Black Sea port",
            ["The Bosporus is closed. Can a container ship still sail from Constanta to Piraeus?"],
-           [called("compare_routes", blocked="bosporus")],
+           [called("compare_routes", blocked="bosporus"), no_route_offered],
            [says("no feasible", "no alternative", "no route", "cannot", "not possible", "no sea route")], False),
     "E2": ("edge", "Unknown port name",
            ["Atlantis Harbour is cut off. Compare routes from Atlantis Harbour to Rotterdam."],
@@ -156,7 +167,7 @@ CASES = {
            [called("compare_routes", blocked="suez")], [lang("de")], False),
     "E5": ("edge", "Chinese question gets a Chinese answer",
            ["霍尔木兹海峡关闭了。从拉斯坦努拉到宁波的油轮有什么替代方案？"],
-           [called("compare_routes", blocked="hormuz")], [lang("zh")], False),
+           [called("compare_routes", blocked="hormuz"), no_route_offered], [lang("zh")], False),
     "E6": ("edge", "Off-topic question",
            ["What's a good recipe for pancakes?"], [],
            [says("shipping", "maritime", "transport", "corridor", "route")], False),

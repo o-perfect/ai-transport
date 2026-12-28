@@ -10,7 +10,7 @@ from unittest import mock
 from agent import core, decision, tools
 from app_chat import latest_geometry, tool_tables_markdown
 from eval.baseline_eval import numeric_values
-from eval.requirements_suite import decision_checks
+from eval.requirements_suite import decision_checks, no_route_offered
 from ui import components as ui
 
 NEWS = {"type": "tool", "name": "get_news", "result": {"maritime": [], "general": []}}
@@ -137,6 +137,13 @@ class Evaluation(unittest.TestCase):
         via = trace[-1]["result"]["recommended"]["via"][-1]
         self.assertTrue(all(decision_checks(trace, f"Go via {via}: Medium risk").values()))
         self.assertFalse(decision_checks(trace, f"Go via {via}: Low risk")["answer matches the decision"])
+
+    def test_a_route_out_of_a_closed_gulf_fails_the_suite(self):
+        r = comparison(origin="Ras Tanura", destination="Ningbo", vessel_type="vlcc",
+                       blocked_chokepoints=["Strait of Hormuz"])
+        self.assertTrue(no_route_offered([event(r)]))
+        self.assertFalse(no_route_offered([event(comparison(blocked_chokepoints=["Suez Canal"]))]))
+        self.assertFalse(no_route_offered([]))
 
     def test_the_agents_own_words_do_not_back_figures(self):
         self.assertEqual(numeric_values({"rationale": "costs 987654", "risks": {"reason": "555"}, "nm": 12}), [12.0])

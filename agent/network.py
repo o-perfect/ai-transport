@@ -12,6 +12,7 @@ All coordinates are [lon, lat], as searoute and GeoJSON expect.
 import copy
 import difflib
 import math
+import threading
 import warnings
 from functools import lru_cache
 
@@ -239,18 +240,25 @@ def _network():
     return M
 
 
+# searoute writes the restrictions of a query onto the shared graph, so two queries at once
+# (the agent runs its tools in parallel) would route with each other's closures.
+_searoute_lock = threading.Lock()
+warnings.filterwarnings("ignore", message="No path found")  # detected from the result below
+
+
 @lru_cache(maxsize=4096)
 def _searoute(origin, destination, restrictions):
     """(length_nm, coords, passages) or None if every path is restricted."""
-    with warnings.catch_warnings(record=True) as caught:
-        warnings.simplefilter("always")
+    with _searoute_lock:
         feat = sr.searoute(port_coords(origin), port_coords(destination), units="naut",
                            restrictions=list(restrictions), append_orig_dest=True,
                            return_passages=True, M=_network())
     length = feat.properties.get("length") or 0
-    if not length or math.isinf(length) or any("No path" in str(w.message) for w in caught):
-        return None
     coords = tuple(tuple(c) for c in feat.geometry["coordinates"])
+    # Without a path searoute returns the straight line between the two ports (and only warns);
+    # a real route has at least one network point between them.
+    if not length or math.isinf(length) or len(coords) <= 2:
+        return None
     # searoute only reports its own passage names, so gate crossings are read off the path
     gates = {g for p, q in zip(coords, coords[1:]) if (g := _gate_crossed(p, q))}
     return length, coords, (*(feat.properties.get("traversed_passages") or ()), *sorted(gates))

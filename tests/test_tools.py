@@ -6,7 +6,9 @@ Tests that need the internet (PortWatch, Google News) skip themselves when it is
 import json
 import math
 import pathlib
+import sys
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 
 import httpx2
 import requests
@@ -243,6 +245,25 @@ class LiveData(unittest.TestCase):
     def test_news(self):
         r = self._call("get_news", {"query": "Suez Canal shipping", "days": 99})
         self.assertEqual(r["days"], 30)
+
+
+class ParallelRouting(unittest.TestCase):
+    """The agent runs its tools in parallel, so queries with different closures overlap."""
+
+    def test_closures_hold_when_queries_overlap(self):
+        gulf = [(p, "Ningbo", ("Strait of Hormuz",)) for p in ("Ras Tanura", "Jebel Ali", "Ras Laffan")]
+        suez = [("Shanghai", q, b) for q in ("Rotterdam", "Hamburg", "Piraeus")
+                for b in ((), ("Suez Canal",), ("Suez Canal", "Cape of Good Hope"))]
+        queries = [(net.resolve_port(a), net.resolve_port(b), closed) for a, b, closed in gulf + suez]
+        net._searoute.cache_clear()
+        alone = [net.route(*q) for q in queries]
+        self.assertEqual(alone[:3], [None] * 3)  # there is no other way out of the Gulf
+        self.addCleanup(sys.setswitchinterval, sys.getswitchinterval())
+        sys.setswitchinterval(1e-5)  # switch threads often, so an overlap shows up every time
+        for _ in range(3):
+            net._searoute.cache_clear()
+            with ThreadPoolExecutor(max_workers=8) as pool:
+                self.assertEqual(list(pool.map(lambda q: net.route(*q), queries)), alone)
 
 
 class NamedPassages(unittest.TestCase):
