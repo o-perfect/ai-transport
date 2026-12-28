@@ -9,11 +9,12 @@ import unittest
 import warnings
 from unittest import mock
 import wave
+from unittest import mock
 
 import numpy as np
 from streamlit.testing.v1 import AppTest
 
-from agent import tools
+from agent import decision, tools
 from ui import components as ui
 from ui import speech
 
@@ -32,6 +33,12 @@ def run(page, state=None):
     for k, v in (state or {}).items():
         at.session_state[k] = v
     return at.run()
+
+
+def setUpModule():  # no background model loading (it may download data) while testing pages
+    patcher = mock.patch.object(tools, "warm_up")
+    patcher.start()
+    unittest.addModuleCleanup(patcher.stop)
 
 
 class Pages(unittest.TestCase):
@@ -115,6 +122,38 @@ class Pages(unittest.TestCase):
                 self.assertIn("normal for that time of year", captions)
                 self.assertNotIn("·", " ".join(m.value for m in at.markdown))
                 self.assertTrue(any("No alternative route" in w.value for w in at.warning))
+
+    def test_decision_is_shown_before_the_report(self):
+        r = {**tools.compare_routes("Shanghai", "Rotterdam", blocked_chokepoints=["Suez Canal"]),
+             "comparison_id": "C1"}
+        trace = [{"type": "tool", "step": 0, "name": n, "args": {}, "seconds": 0.1, "result": res}
+                 for n, res in (("get_news", {"query": "q", "days": 7}), ("compare_routes", r))]
+        d = decision.decide_route(trace, "C1", [{"route_id": i, "risk": "Low", "reason": "calm"}
+                                                for i in decision.routes_of(r)], "option_1", "Best balance.")
+        trace.append({**trace[0], "name": "decide_route", "result": d})
+        drawn = []
+
+        def agent(history, on_event, **kw):
+            for e in trace:
+                on_event(e)
+            drawn.append(cards.call_count)  # cards drawn while the report is still unwritten
+            on_event({"type": "delta", "text": "Report"})
+            return {"answer": "Report", "trace": trace, "usage": {}}
+
+        with mock.patch("agent.core.run_agent", agent), mock.patch("app_chat.run_agent", agent), \
+                mock.patch.object(ui, "route_cards", wraps=ui.route_cards) as cards:
+            for old in ({}, {"agent_routes": r["_geometry"]}):  # empty map, and one with earlier routes
+                with self.subTest(had_routes=bool(old)):
+                    cards.reset_mock()
+                    drawn.clear()
+                    at = run("app.py", old)
+                    before = cards.call_count
+                    at.chat_input[0].set_value("Suez closed?").run()
+                    self.assertNoException(at)
+                    self.assertEqual([e.value for e in at.error], [])
+                    self.assertEqual(drawn[0] - before, 1 + bool(old))
+                    self.assertEqual(at.session_state["agent_routes"]["decision"]["recommended"], "option_1")
+                    self.assertIn("Report", [m.value for m in at.markdown])
 
     def test_error_and_stale_states(self):
         at = run("app.py", {"agent_error": "APITimeoutError: Request timed out."})

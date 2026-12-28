@@ -247,7 +247,9 @@ def chat_panel(height=640):
 
     Returns a function that runs the submitted turn, or None. Call it after the
     rest of the page is drawn so the page stays visible while the agent works;
-    it reruns the app when done so the map picks up the agent's routes."""
+    it reruns the app when done so the map picks up the agent's routes. Its optional
+    on_decision(routes) is called as soon as the agent has decided on a route,
+    before the report is written."""
     _warm_up()
     ss = st.session_state
     ss.setdefault("messages", [])
@@ -303,12 +305,12 @@ def chat_panel(height=640):
         return None
     intro.empty()
     if audio is not None:
-        return lambda: _run_voice_turn(box, audio.getvalue(), prompt, model, use_tools)
+        return lambda on_decision=None: _run_voice_turn(box, audio.getvalue(), prompt, model, use_tools, on_decision)
     ss.messages.append({"role": "user", "content": prompt})
-    return lambda: _run_turn(box, model, use_tools)
+    return lambda on_decision=None: _run_turn(box, model, use_tools, on_decision)
 
 
-def _run_voice_turn(box, wav, typed, model, use_tools):
+def _run_voice_turn(box, wav, typed, model, use_tools, on_decision=None):
     """Transcribe the recording locally, then run the turn as if it was typed."""
     ss = st.session_state
     with box:
@@ -330,10 +332,10 @@ def _run_voice_turn(box, wav, typed, model, use_tools):
         st.rerun()
     ss.messages.append({"role": "user", "content": text,
                         "voice": {"language": heard.get("language"), "seconds": heard.get("seconds")}})
-    _run_turn(box, model, use_tools)
+    _run_turn(box, model, use_tools, on_decision)
 
 
-def _run_turn(box, model, use_tools):
+def _run_turn(box, model, use_tools, on_decision=None):
     ss = st.session_state
     with box:
         render_message(ss.messages[-1])
@@ -361,6 +363,8 @@ def _run_turn(box, model, use_tools):
                 elif e["type"] == "tool":
                     status.write(f":material/build: `{e['name']}` {json.dumps(e['args'], ensure_ascii=False)}")
                     status.update(label="Analyzing…")
+                    if on_decision and e["name"] == "decide_route" and "_geometry" in e["result"]:
+                        on_decision(e["result"]["_geometry"])
 
             history = [{"role": m["role"], "content": m["content"]} for m in ss.messages]
             try:

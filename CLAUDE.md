@@ -59,6 +59,8 @@ python -m unittest discover -s tests -t .   # tests, no LLM (pytest isn't instal
   turn uses about 3-5 requests. Keep that in mind when testing changes to `agent/core.py`.
 - `MAX_STEPS = 6` caps the agent's tool-calling loop (`agent/core.py`); the second-last step is reserved for
   `decide_route` if a comparison has no decision yet, the last for the answer.
+- `run_turn(on_decision=...)` redraws the map as soon as `decide_route` succeeds, before the report is
+  written (`app.py`, `app_chat.py`).
 - PortWatch responses are cached 6 h and news 30 min in `.cache/`.
 - The agent's system prompt forbids inventing traffic/distance/cost/CO2 numbers; they must come
   from a tool result. Preserve this constraint in any prompt edits.

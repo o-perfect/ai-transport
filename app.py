@@ -29,24 +29,43 @@ if not st.session_state.get("intro_hidden"):
                 st.rerun()
         ui.intro_steps()
 
-left, right = st.columns([3, 2], gap="medium")
-with right:
-    run_turn = chat_panel(height=CHAT_MESSAGES_HEIGHT)
-with left:
-    routes = st.session_state.get(AGENT_ROUTES, {})
+
+
+def draw_results(routes, live=False):
+    """Map and route cards. live: drawn a second time in this run, while the agent is
+    still writing its report, so widgets need other keys than in the first drawing."""
     features = routes.get("features", [])
-    with st.container(key="map_card"):
-        st_folium(route_map(routes), height=MAP_HEIGHT, use_container_width=True, returned_objects=[])
+    suffix = "_live" if live else ""
+    with st.container(key=f"map_card{suffix}"):
+        st_folium(route_map(routes), height=MAP_HEIGHT, use_container_width=True, returned_objects=[],
+                  key=f"map{suffix}")
     if features:
-        with st.container(horizontal=True, vertical_alignment="center", key="results_head"):
+        with st.container(horizontal=True, vertical_alignment="center", key=f"results_head{suffix}"):
             ui.results_title(features)
-            if st.button("Clear map", icon=":material/layers_clear:", width="content",
+            if st.button("Clear map", icon=":material/layers_clear:", width="content", key=f"clear_map{suffix}",
                          disabled=st.session_state.get(AGENT_BUSY, False)):
                 del st.session_state[AGENT_ROUTES]
                 st.rerun()
         ui.kpi_strip(routes)
         ui.route_cards(routes)
         with st.expander("Table view"):
-            st.dataframe(ui.route_table(features), hide_index=True, width="stretch")
+            st.dataframe(ui.route_table(features), hide_index=True, width="stretch", key=f"route_table{suffix}")
+
+
+left, right = st.columns([3, 2], gap="medium")
+with right:
+    run_turn = chat_panel(height=CHAT_MESSAGES_HEIGHT)
+results = left.empty()
+with results.container():
+    draw_results(st.session_state.get(AGENT_ROUTES, {}))
 if run_turn:  # after the map is drawn, so it stays visible while the agent works
-    run_turn()
+    shown = []
+
+    def show_decision(routes):
+        """Show the agent's decision at once; the report takes another half minute."""
+        if not shown:  # with several trade lanes, the last one is drawn when the turn ends
+            shown.append(True)
+            with results.container():
+                draw_results(routes, live=True)
+
+    run_turn(on_decision=show_decision)
