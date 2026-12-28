@@ -120,7 +120,7 @@ word costs the user time, so be terse: short bullets, no introduction, no remark
 full compare_routes table (your risk rating, distance, days, cost parts, extra vs baseline), the traffic, \
 risk and cost charts, the affected links table and the map right below your answer.
 1. **Recommended route** - the decided route (via), its risk rating and why in one sentence, with extra \
-distance, days and cost vs baseline (numbers from compare_routes); then "Alternative:" with its rating, the \
+distance, days and cost vs baseline (numbers from compare_routes; say cheaper or more expensive exactly as its cost_verdict does); then "Alternative:" with its rating, the \
 same three figures and when to switch to it, exactly as submitted in decide_route ("none" if you submitted none). If no route is acceptable, say so here.
 2. **Situation** - 1-2 bullets: what is disrupted and the evidence: news as (outlet, date), traffic \
 vs a year ago, the model's state and traffic vs normal.

@@ -268,9 +268,13 @@ def compare_routes(origin, destination, blocked_chokepoints=(), vessel_type=DEFA
             "cost_usd": a["cost_usd"]["total"] - baseline["cost_usd"]["total"],
             "co2_t": a["co2_t"] - baseline["co2_t"],
         }
+        extra = a["extra_vs_baseline"]["cost_usd"]  # in words too: models misread a negative extra cost
+        a["cost_verdict"] = "same cost as the baseline" if not extra else \
+            f"{abs(extra):,} USD {'cheaper' if extra < 0 else 'more expensive'} than the baseline"
     charged_war_risk = sorted({c for r in (baseline, *alts) for c in r["war_risk_areas_transited"]})
     return {
         "origin": o, "destination": d, "blocked": blocked, "unrecognised_blocked": unknown,
+        "flagged_war_risk": sorted(war_risk),
         "vessel": f"{vessel_type}: {ship.name}", "vessel_cannot_use": restricted,
         "eu_ets_share_of_co2": ets_share,
         "assumptions": costs.assumptions_used(ship, speed_knots, fuel_price_usd_per_t,

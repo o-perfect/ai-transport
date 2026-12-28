@@ -88,10 +88,28 @@ class DecideRoute(unittest.TestCase):
 
     def test_a_strait_the_model_sees_as_closed_is_at_least_high_risk(self):
         self.r["risk_evidence"] = {"Cape of Good Hope": {"state": "Closed"}}
+        self.r["flagged_war_risk"] = ["Cape of Good Hope"]  # the user says it is open
         d = self.decide(route_risks=rate_all(self.r, "Low"))
         self.assertEqual(d["route_risks"]["option_1"]["risk"], "High")
         d = self.decide(route_risks=rate_all(self.r, "Critical"))
         self.assertEqual(d["route_risks"]["option_1"]["risk"], "Critical")  # never lowered
+
+    def test_a_strait_the_model_sees_as_closed_cannot_be_recommended(self):
+        self.r["risk_evidence"] = {"Sunda Strait": {"state": "Closed"}}
+        via = {rid: x["chokepoints"] for rid, x in decision.routes_of(self.r).items() if rid != "baseline"}
+        through = next(rid for rid, c in via.items() if "Sunda Strait" in c)
+        around = next(rid for rid, c in via.items() if "Sunda Strait" not in c)
+        self.assertIn("Closed", self.decide(recommended_route_id=through)["error"])
+        self.assertIn("error", self.decide(recommended_route_id=around, alternative_route_id=through))
+        self.assertNotIn("error", self.decide(recommended_route_id=around))
+        self.r["flagged_war_risk"] = ["Sunda Strait"]  # the user says it is risky but open
+        self.assertNotIn("error", self.decide(recommended_route_id=through))
+
+    def test_cost_verdict_says_which_route_is_cheaper(self):
+        for x in self.r["alternatives"]:
+            word = "cheaper" if x["extra_vs_baseline"]["cost_usd"] < 0 else "more expensive"
+            self.assertIn(word, x["cost_verdict"])
+        self.assertIn("cheaper", self.decide()["recommended"]["cost_verdict"])
 
     def test_no_acceptable_route(self):
         d = self.decide(recommended_route_id="none")

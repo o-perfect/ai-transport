@@ -136,6 +136,12 @@ def decide_route(trace, comparison_id, route_risks, recommended_route_id, ration
         if shut[rid]:
             return {"error": f"The {role} route {rid} passes {', '.join(shut[rid])}, which this scenario treats as "
                              "closed. Choose another route, or re-run compare_routes if it is in fact open."}
+        idle = [c for c in routes[rid]["chokepoints"] if (evidence.get(c) or {}).get("state") == "Closed"
+                and c not in comparison.get("flagged_war_risk", ())]
+        if idle:
+            return {"error": f"The {role} route {rid} passes {', '.join(idle)}, which ships have stopped using (risk "
+                             f"model: Closed). Submit another route, or '{NO_ROUTE}' if all pass it. Only if the user "
+                             "said it is open: re-run compare_routes with it in war_risk_chokepoints."}
     if recommended is None and alternative:
         return {"error": "An alternative needs a recommended route."}
     if recommended and recommended == alternative:
@@ -145,7 +151,8 @@ def decide_route(trace, comparison_id, route_risks, recommended_route_id, ration
 
     def summary(rid):
         r = routes[rid]
-        return {"route_id": rid, "via": [*r["chokepoints"], *r["other_passages"]], "risk": risks[rid]["risk"],
+        verdict = {"cost_verdict": r["cost_verdict"]} if "cost_verdict" in r else {}
+        return {**verdict, "route_id": rid, "via": [*r["chokepoints"], *r["other_passages"]], "risk": risks[rid]["risk"],
                 "distance_nm": r["distance_nm"], "sea_days": r["sea_days"], "cost_usd": r["cost_usd"]["total"]}
 
     return {
