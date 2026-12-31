@@ -79,6 +79,7 @@ class FuelPrice(unittest.TestCase):
         self.assertEqual(r["assumptions"]["fuel_price_usd_per_t"], 779.5)
         self.assertEqual(r["assumptions"]["fuel_price_date"], "2026-12-16")
         self.assertIn("USDA", r["assumptions"]["sources"]["fuel_price_usd_per_t"])
+        self.assertEqual(r["assumptions"]["sources"]["as_of"], "fuel price 2026-12-16, all other costs 2026-11-18")
         self.assertNotIn("USDA", costs.load_assumptions()["sources"]["fuel_price_usd_per_t"])  # not overwritten
 
     def test_price_in_the_question_wins(self):

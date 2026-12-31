@@ -278,7 +278,9 @@ def compare_routes(origin, destination, blocked_chokepoints=(), vessel_type=DEFA
     assumptions = costs.assumptions_used(ship, speed_knots, fuel_price_usd_per_t, war_risk_premium_pct)
     if live_fuel:
         assumptions["fuel_price_date"] = live_fuel["date"]
-        assumptions["sources"] = {**assumptions["sources"], "fuel_price_usd_per_t": fuel_price.source(live_fuel)}
+        src = assumptions["sources"]
+        assumptions["sources"] = {**src, "fuel_price_usd_per_t": fuel_price.source(live_fuel),
+                                  "as_of": f"fuel price {live_fuel['date']}, all other costs {src['as_of']}"}
     charged_war_risk = sorted({c for r in (baseline, *alts) for c in r["war_risk_areas_transited"]})
     return {
         "origin": o, "destination": d, "blocked": blocked, "unrecognised_blocked": unknown,
