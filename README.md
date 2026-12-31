@@ -60,6 +60,7 @@ core/chokepoints.py    Chokepoint registry: open/close, risk, add custom ones
 core/routing.py        Sea routing (searoute network) avoiding closed chokepoints
 core/costs.py          Voyage cost model used by the agent (fuel, charter time, tolls,
                        war-risk insurance, EU ETS)
+core/fuel_price.py     Daily ship fuel price (USDA open data), cached in .cache/
 data/chokepoints.json  Chokepoint state (the "switches")
 data/ships.json        The 8 ship types the agent can choose from
 data/cost_assumptions.json  Fuel price, canal tolls, war-risk premiums, EU ETS, with sources
@@ -107,3 +108,7 @@ chat_cli.py            Terminal chat for quick testing
 - Cost figures are planning assumptions in `data/ships.json` and
   `data/cost_assumptions.json` (with sources and date, Nov 2026); the agent cites them.
   Ship size limits come from `data/chokepoints.json` (e.g. a VLCC is too deep for Suez).
+- The fuel price is looked up once a day (`core/fuel_price.py`): VLSFO, average of 20 major ports,
+  USDA open data (from Ship & Bunker), no key. If that fails, the last fetched price is used, else
+  the fixed 750 USD/t. `LIVE_FUEL_PRICE=off` in `.env` always uses the fixed price, as the tests and
+  evaluations do.

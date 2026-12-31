@@ -17,7 +17,7 @@ from email.utils import parsedate_to_datetime
 import requests
 
 import strait_risk
-from core import costs
+from core import costs, fuel_price
 
 from . import network as net
 
@@ -242,6 +242,10 @@ def compare_routes(origin, destination, blocked_chokepoints=(), vessel_type=DEFA
     if vessel_type not in SHIPS:
         return {"error": f"Unknown vessel_type. Options: {list(SHIPS)}"}
     ship = SHIPS[vessel_type]
+    # Looked up once, so every route of a comparison is priced alike; None = the fixed price.
+    live_fuel = None if fuel_price_usd_per_t else fuel_price.current()
+    if live_fuel:
+        fuel_price_usd_per_t = live_fuel["usd_per_t"]
     blocked = [net.resolve(c) for c in blocked_chokepoints if net.resolve(c) in net.CHOKEPOINTS]
     unknown = [c for c in blocked_chokepoints if net.resolve(c) not in net.CHOKEPOINTS]
     war_risk = [net.resolve(c) for c in war_risk_chokepoints if net.resolve(c)]
@@ -271,14 +275,17 @@ def compare_routes(origin, destination, blocked_chokepoints=(), vessel_type=DEFA
         extra = a["extra_vs_baseline"]["cost_usd"]  # in words too: models misread a negative extra cost
         a["cost_verdict"] = "same cost as the baseline" if not extra else \
             f"{abs(extra):,} USD {'cheaper' if extra < 0 else 'more expensive'} than the baseline"
+    assumptions = costs.assumptions_used(ship, speed_knots, fuel_price_usd_per_t, war_risk_premium_pct)
+    if live_fuel:
+        assumptions["fuel_price_date"] = live_fuel["date"]
+        assumptions["sources"] = {**assumptions["sources"], "fuel_price_usd_per_t": fuel_price.source(live_fuel)}
     charged_war_risk = sorted({c for r in (baseline, *alts) for c in r["war_risk_areas_transited"]})
     return {
         "origin": o, "destination": d, "blocked": blocked, "unrecognised_blocked": unknown,
         "flagged_war_risk": sorted(war_risk),
         "vessel": f"{vessel_type}: {ship.name}", "vessel_cannot_use": restricted,
         "eu_ets_share_of_co2": ets_share,
-        "assumptions": costs.assumptions_used(ship, speed_knots, fuel_price_usd_per_t,
-                                              war_risk_premium_pct),
+        "assumptions": assumptions,
         "baseline_route": baseline,
         "alternatives": alts or ("No other route found; the baseline is not affected by the blockages"
                                  if base_ok else "No feasible route with these blockages"),
@@ -324,6 +331,7 @@ def warm_up():
     """Fill the slow caches in the background when the app starts: the strait risk model
     (fitted once per process, ~8 s) and the affected links of every chokepoint for every
     ship size (on disk, so slow only the very first time)."""
+    fuel_price.current()
     try:
         assess_chokepoint_risk(list(PORTWATCH_CHOKEPOINTS))
     except Exception:  # PortWatch down: the tool reports that itself when called

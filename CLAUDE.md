@@ -31,6 +31,7 @@ One Streamlit page (`app.py`), natural-language input only:
 | `agent/decision.py` | `decide_route`: the agent rates every compared route from the risk model + news and picks the recommended/alternative route. The only source of "recommended"; the UI must never pick a route itself |
 | `agent/network.py` | Agent routing on the `searoute` network, port table, PortWatch → passage map |
 | `core/costs.py` | The one voyage cost model (fuel, charter time, tolls, war risk, EU ETS) |
+| `core/fuel_price.py` | Daily VLSFO price (USDA open data, cached a day); falls back to the fixed price in `data/cost_assumptions.json`. Off in tests and evals (`LIVE_FUEL_PRICE=off`) |
 | `core/ships.py`, `core/ports.py` | Ship types (`data/ships.json`); ~3,900 world ports from `searoute` |
 | `core/chokepoints.py`, `core/routing.py` | The earlier route planner's registry and routing; not used by the app now, kept with tests (custom chokepoints with a `gate` line) |
 | `data/` | `ships.json`, `chokepoints.json` (size limits, state), `cost_assumptions.json` (with sources and dates) |

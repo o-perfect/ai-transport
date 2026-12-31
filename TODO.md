@@ -88,8 +88,8 @@ Cost inputs now have sources and an `as_of` date in
   costed on bunker fuel.
 
 ### 2.3 Market and emissions inputs
-- Bunker price: one global, dated VLSFO price ($750/t, Nov 2026). Ideally per
-  bunkering port.
+- Bunker price: one global VLSFO price per day (`core/fuel_price.py`; fallback
+  $750/t, Nov 2026). Ideally per bunkering port.
 - `co2_t_per_t_fuel = 3.151` is IMO's factor for LFO. HFO is 3.114, MGO 3.206,
   LNG 2.750. Make it depend on fuel type.
 - Not modelled: port time and the cost of cargo sitting in transit. (Canal waiting

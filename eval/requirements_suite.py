@@ -18,10 +18,13 @@ Writes eval/results/requirements_<timestamp>.json and .md.
 """
 import datetime as dt
 import json
+import os
 import pathlib
 import re
 import sys
 import time
+
+os.environ.setdefault("LIVE_FUEL_PRICE", "off")  # fixed fuel price, so runs stay comparable
 
 from agent import decision
 from agent.core import MODELS, run_agent
